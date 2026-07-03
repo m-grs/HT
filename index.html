@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Habits">
+<meta name="theme-color" content="#0b0f14">
+<title>Habit-Tracker</title>
+<link rel="manifest" href="manifest.json?v=1">
+<link rel="apple-touch-icon" href="icon-180.png?v=1">
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+
+<!-- LOCK SCREEN -->
+<div id="lock-screen">
+  <div class="lock-box">
+    <div class="lock-icon">🔒</div>
+    <h1 id="lock-title">PIN eingeben</h1>
+    <p id="lock-sub" class="dim"></p>
+    <div class="pin-dots" id="pin-dots">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <p id="lock-error" class="error-text"></p>
+    <div class="keypad" id="keypad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="ghost" data-k="forgot">Vergessen?</button><button data-k="0">0</button><button class="ghost" data-k="back">⌫</button>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" hidden>
+  <main id="main">
+
+    <!-- TAB: ERFASSEN -->
+    <section id="tab-erfassen" class="tab active">
+      <div class="date-switch">
+        <button class="dbtn" data-d="yesterday">Gestern</button>
+        <button class="dbtn" data-d="today">Heute</button>
+        <button class="dbtn" data-d="pick">Datum wählen</button>
+      </div>
+      <input type="date" id="date-picker" class="hidden-date-input">
+      <h2 id="current-date-label">–</h2>
+
+      <div class="card">
+        <h3>Stimmung</h3>
+        <div class="mood-row" id="mood-row">
+          <button data-m="1">😞</button>
+          <button data-m="2">😐</button>
+          <button data-m="3">🙂</button>
+          <button data-m="4">😄</button>
+          <button data-m="5">🤩</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Habits</h3>
+        <div id="habit-list"></div>
+      </div>
+
+      <div class="card">
+        <h3>Notiz zum Tag <span class="dim">(optional)</span></h3>
+        <textarea id="note-field" rows="3" placeholder="Was war heute los?"></textarea>
+      </div>
+
+      <div id="save-toast" class="toast">Gespeichert ✓</div>
+    </section>
+
+    <!-- TAB: AUSWERTUNG -->
+    <section id="tab-auswertung" class="tab">
+      <h2>Auswertung</h2>
+      <div class="period-switch" id="period-switch">
+        <button data-p="7">7 Tage</button>
+        <button data-p="30">30 Tage</button>
+        <button data-p="90">90 Tage</button>
+        <button data-p="all">Gesamt</button>
+      </div>
+      <p class="dim" id="period-info"></p>
+
+      <div class="card">
+        <h3>Stimmungsverlauf</h3>
+        <div id="mood-chart"></div>
+      </div>
+
+      <div class="card">
+        <h3>Habit-Quoten &amp; Streaks</h3>
+        <div id="habit-stats"></div>
+      </div>
+
+      <div class="card">
+        <h3>Wochentag-Muster</h3>
+        <select id="weekday-habit-select"></select>
+        <div id="weekday-chart"></div>
+      </div>
+
+      <div class="card">
+        <h3>Erkenntnisse</h3>
+        <div id="insights"></div>
+      </div>
+    </section>
+
+    <!-- TAB: VERLAUF -->
+    <section id="tab-verlauf" class="tab">
+      <h2>Verlauf</h2>
+      <div id="verlauf-list"></div>
+    </section>
+
+    <!-- TAB: EINSTELLUNGEN -->
+    <section id="tab-einstellungen" class="tab">
+      <h2>Einstellungen</h2>
+
+      <div class="card">
+        <h3>PIN ändern</h3>
+        <button id="btn-change-pin" class="btn">PIN ändern</button>
+      </div>
+
+      <div class="card">
+        <h3>Backup</h3>
+        <button id="btn-export" class="btn">Backup exportieren</button>
+        <label class="btn file-btn">
+          Backup importieren
+          <input type="file" id="import-file" accept="application/json" class="hidden-date-input">
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Daten löschen</h3>
+        <button id="btn-wipe" class="btn danger">Alle Daten unwiderruflich löschen</button>
+      </div>
+
+      <div class="card">
+        <h3>Datenschutz-Hinweis</h3>
+        <p class="dim small">
+          Alle Daten bleiben ausschließlich lokal auf diesem Gerät (localStorage) –
+          es gibt keinen Server und keine Cloud-Synchronisation. Der PIN ist eine
+          einfache Zugriffssperre gegen zufälliges Reinschauen, aber keine echte
+          Verschlüsselung: Die Daten selbst liegen unverschlüsselt im Browser-Speicher.
+          Bei Verlust des PINs gibt es keine Wiederherstellung – nur „Alle Daten löschen".
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <nav id="bottom-nav">
+    <button class="navbtn active" data-tab="erfassen">
+      <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 9h8M8 13h8M8 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Erfassen</span>
+    </button>
+    <button class="navbtn" data-tab="auswertung">
+      <svg viewBox="0 0 24 24"><path d="M5 19V10M12 19V5M19 19v-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Auswertung</span>
+    </button>
+    <button class="navbtn" data-tab="verlauf">
+      <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 9h16M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Verlauf</span>
+    </button>
+    <button class="navbtn" data-tab="einstellungen">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Einstellungen</span>
+    </button>
+  </nav>
+</div>
+
+<!-- DATE DETAIL MODAL -->
+<div id="date-modal" class="modal-overlay" hidden>
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <h3>Date-Details</h3>
+      <button id="date-modal-close" class="modal-close">✕</button>
+    </div>
+
+    <p class="dim small">Mit wem?</p>
+    <div id="date-person-list" class="activity-list"></div>
+    <input type="text" class="chip-input" id="date-person-new-input" placeholder="Neuen Namen eingeben und Enter drücken…">
+
+    <p class="dim small" style="margin-top:14px;">Was für ein Date war es?</p>
+    <div class="date-type-row">
+      <button class="type-btn" data-type="erstes">Erstes Date</button>
+      <button class="type-btn" data-type="folge">Folgedate</button>
+    </div>
+
+    <p class="dim small">Aktivität</p>
+    <div id="activity-list" class="activity-list"></div>
+    <input type="text" class="chip-input" id="activity-new-input" placeholder="Neue Aktivität eingeben und Enter drücken…">
+
+    <button id="date-modal-done" class="btn" style="margin-top:16px;">Fertig</button>
+  </div>
+</div>
+
+<!-- SEX DETAIL MODAL -->
+<div id="sex-modal" class="modal-overlay" hidden>
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <h3>Sex-Details</h3>
+      <button id="sex-modal-close" class="modal-close">✕</button>
+    </div>
+
+    <p class="dim small">Mit wem?</p>
+    <div id="sex-person-list" class="activity-list"></div>
+    <input type="text" class="chip-input" id="sex-person-new-input" placeholder="Neuen Namen eingeben und Enter drücken…">
+
+    <p class="dim small" style="margin-top:14px;">Praktiken</p>
+    <div id="sex-practice-list" class="activity-list"></div>
+    <input type="text" class="chip-input" id="sex-practice-new-input" placeholder="Neue Praktik eingeben und Enter drücken…">
+
+    <p class="dim small" style="margin-top:14px;">Bewertung</p>
+    <div class="star-row" id="sex-star-row">
+      <button data-star="1">★</button><button data-star="2">★</button><button data-star="3">★</button><button data-star="4">★</button><button data-star="5">★</button>
+    </div>
+
+    <button id="sex-modal-done" class="btn" style="margin-top:16px;">Fertig</button>
+  </div>
+</div>
+
+<!-- ME TIME MODAL -->
+<div id="metime-modal" class="modal-overlay" hidden>
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <h3>Me-Time-Aktivitäten</h3>
+      <button id="metime-modal-close" class="modal-close">✕</button>
+    </div>
+
+    <p class="dim small">Was hast du gemacht? (Mehrfachauswahl möglich)</p>
+    <div id="metime-activity-list" class="activity-list"></div>
+    <input type="text" class="chip-input" id="metime-activity-new-input" placeholder="Neue Aktivität eingeben und Enter drücken…">
+
+    <button id="metime-modal-done" class="btn" style="margin-top:16px;">Fertig</button>
+  </div>
+</div>
+
+<script src="app.js?v=5"></script>
+</body>
+</html>
