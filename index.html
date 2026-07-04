@@ -10,65 +10,56 @@
 <title>Habit-Tracker</title>
 <link rel="manifest" href="manifest.json?v=1">
 <link rel="apple-touch-icon" href="icon-180.png?v=1">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
-<!-- LOCK SCREEN -->
-<div id="lock-screen">
-  <div class="lock-box">
-    <div class="lock-icon">🔒</div>
-    <h1 id="lock-title">PIN eingeben</h1>
-    <p id="lock-sub" class="dim"></p>
-    <div class="pin-dots" id="pin-dots">
-      <span></span><span></span><span></span><span></span>
-    </div>
-    <p id="lock-error" class="error-text"></p>
-    <div class="keypad" id="keypad">
-      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
-      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
-      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
-      <button class="ghost" data-k="forgot">Vergessen?</button><button data-k="0">0</button><button class="ghost" data-k="back">⌫</button>
-    </div>
-  </div>
-</div>
-
 <!-- APP -->
-<div id="app" hidden>
+<div id="app">
   <main id="main">
 
     <!-- TAB: ERFASSEN -->
     <section id="tab-erfassen" class="tab active">
-      <div class="date-switch">
-        <button class="dbtn" data-d="yesterday">Gestern</button>
-        <button class="dbtn" data-d="today">Heute</button>
-        <button class="dbtn" data-d="pick">Datum wählen</button>
-      </div>
-      <input type="date" id="date-picker" class="hidden-date-input">
-      <h2 id="current-date-label">–</h2>
 
-      <div class="card">
-        <h3>Stimmung</h3>
-        <div class="mood-row" id="mood-row">
-          <button data-m="1">😞</button>
-          <button data-m="2">😐</button>
-          <button data-m="3">🙂</button>
-          <button data-m="4">😄</button>
-          <button data-m="5">🤩</button>
+      <!-- STEP 1: Tag wählen -->
+      <div id="erfassen-step-date" class="date-step">
+        <h2 class="date-step-title">Für welchen Tag möchtest du dokumentieren?</h2>
+        <div class="date-switch-big">
+          <button class="dbtn-big" data-d="yesterday">Gestern</button>
+          <button class="dbtn-big" data-d="today">Heute</button>
         </div>
+        <p class="dim small date-picker-label">oder Datum wählen:</p>
+        <input type="date" id="date-picker" class="date-input-visible">
       </div>
 
-      <div class="card">
-        <h3>Habits</h3>
-        <div id="habit-list"></div>
-      </div>
+      <!-- STEP 2: Tag dokumentieren -->
+      <div id="erfassen-step-day" hidden>
+        <button id="change-date-btn" class="change-date-btn">← Anderes Datum</button>
+        <h2 id="current-date-label">–</h2>
 
-      <div class="card">
-        <h3>Notiz zum Tag <span class="dim">(optional)</span></h3>
-        <textarea id="note-field" rows="3" placeholder="Was war heute los?"></textarea>
-      </div>
+        <div class="card">
+          <h3>Stimmung</h3>
+          <div class="mood-row" id="mood-row">
+            <button data-m="1">😞</button>
+            <button data-m="2">😐</button>
+            <button data-m="3">🙂</button>
+            <button data-m="4">😄</button>
+            <button data-m="5">🤩</button>
+          </div>
+        </div>
 
-      <div id="save-toast" class="toast">Gespeichert ✓</div>
+        <div class="card">
+          <h3>Habits</h3>
+          <div id="habit-list"></div>
+        </div>
+
+        <div class="card">
+          <h3>Notiz zum Tag <span class="dim">(optional)</span></h3>
+          <textarea id="note-field" rows="3" placeholder="Was war heute los?"></textarea>
+        </div>
+
+        <div id="save-toast" class="toast">Gespeichert ✓</div>
+      </div>
     </section>
 
     <!-- TAB: AUSWERTUNG -->
@@ -115,17 +106,18 @@
       <h2>Einstellungen</h2>
 
       <div class="card">
-        <h3>PIN ändern</h3>
-        <button id="btn-change-pin" class="btn">PIN ändern</button>
-      </div>
-
-      <div class="card">
         <h3>Backup</h3>
         <button id="btn-export" class="btn">Backup exportieren</button>
         <label class="btn file-btn">
           Backup importieren
           <input type="file" id="import-file" accept="application/json" class="hidden-date-input">
         </label>
+      </div>
+
+      <div class="card">
+        <h3>CSV-Export</h3>
+        <p class="dim small">Eine Zeile pro Tag, alle Habits und Details als Spalten – zum Öffnen in Excel/Numbers oder für eigene Auswertungen.</p>
+        <button id="btn-export-csv" class="btn">CSV exportieren</button>
       </div>
 
       <div class="card">
@@ -137,10 +129,9 @@
         <h3>Datenschutz-Hinweis</h3>
         <p class="dim small">
           Alle Daten bleiben ausschließlich lokal auf diesem Gerät (localStorage) –
-          es gibt keinen Server und keine Cloud-Synchronisation. Der PIN ist eine
-          einfache Zugriffssperre gegen zufälliges Reinschauen, aber keine echte
-          Verschlüsselung: Die Daten selbst liegen unverschlüsselt im Browser-Speicher.
-          Bei Verlust des PINs gibt es keine Wiederherstellung – nur „Alle Daten löschen".
+          es gibt keinen Server und keine Cloud-Synchronisation. Die App hat keine
+          Zugriffssperre mehr – wer Zugriff auf dieses Gerät/diesen Browser hat,
+          kann die Daten unverschlüsselt einsehen.
         </p>
       </div>
     </section>
@@ -234,6 +225,6 @@
   </div>
 </div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

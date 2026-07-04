@@ -3,22 +3,22 @@
 /* ================= HABITS DEFINITION ================= */
 const HABITS = [
   { id: 'arbeit',         label: 'Gearbeitet',           emoji: '💼' },
-  { id: 'dienstunfaehig', label: 'Dienstunfähig',        emoji: '🤕' },
-  { id: 'erkaeltet',      label: 'Erkältet',             emoji: '🤧' },
+  { id: 'dienstunfaehig', label: 'Dienstunfähig',        emoji: '🤕', negative: true },
+  { id: 'erkaeltet',      label: 'Erkältet',             emoji: '🤧', negative: true },
   { id: 'therapie',       label: 'Therapiegespräch gehabt', emoji: '🛋️' },
   { id: 'sport',          label: 'Fitnessstudio',        emoji: '🏋️' },
   { id: 'beachvolleyball',label: 'Beachvolleyball gespielt', emoji: '🏐' },
   { id: 'schritte',       label: '≥ 14.000 Schritte',    emoji: '🚶' },
   { id: 'schlaf',         label: 'Gut geschlafen',       emoji: '😴' },
   { id: 'date',           label: 'Date gehabt',          emoji: '🍷' },
-  { id: 'onaniert',       label: 'Onaniert',             emoji: '🖐️' },
-  { id: 'porno',          label: 'Porno geschaut',       emoji: '🔞' },
+  { id: 'onaniert',       label: 'Onaniert',             emoji: '🖐️', negative: true },
+  { id: 'porno',          label: 'Porno geschaut',       emoji: '🔞', negative: true },
   { id: 'sex',            label: 'Sex gehabt',           emoji: '❤️‍🔥' },
   { id: 'freunde',        label: 'Freunde getroffen',    emoji: '🧑‍🤝‍🧑' },
+  { id: 'feiern',         label: 'Feiern gegangen',      emoji: '🎉' },
   { id: 'metime',         label: 'Me Time',              emoji: '🧖' },
   { id: 'doener',         label: 'Döner gegessen',       emoji: '🥙' },
-  { id: 'hobby',          label: 'Kreatives Hobby gemacht', emoji: '🎨' },
-  { id: 'stress',         label: 'Viel Stress',          emoji: '⚡' },
+  { id: 'stress',         label: 'Viel Stress',          emoji: '⚡', negative: true },
 ];
 const HABITS_BY_ID = Object.fromEntries(HABITS.map(h => [h.id, h]));
 
@@ -26,7 +26,7 @@ const CATEGORIES = [
   { name: 'Arbeit & Gesundheit',     ids: ['arbeit', 'dienstunfaehig', 'erkaeltet', 'therapie'] },
   { name: 'Fitness & Körper',        ids: ['sport', 'beachvolleyball', 'schritte', 'schlaf'] },
   { name: 'Beziehung & Intimität',   ids: ['date', 'onaniert', 'porno', 'sex'] },
-  { name: 'Soziales & Freizeit',     ids: ['freunde', 'metime', 'doener', 'hobby'] },
+  { name: 'Soziales & Freizeit',     ids: ['freunde', 'feiern', 'metime', 'doener'] },
   { name: 'Konsum & Wohlbefinden',   ids: ['stress'] },
 ];
 
@@ -55,7 +55,7 @@ function loadState() {
       return parsed;
     }
   } catch (e) { /* ignore corrupt data */ }
-  return { pinHash: null, salt: null, days: {}, dateActivities: [], people: [], sexPractices: [], meTimeActivities: [] };
+  return { days: {}, dateActivities: [], people: [], sexPractices: [], meTimeActivities: [] };
 }
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -90,163 +90,12 @@ function weekdayIndexMon0(dateStr) {
   return (d.getDay() + 6) % 7; // 0=Mo ... 6=So
 }
 
-/* ================= PIN / LOCK ================= */
-const lockScreen = document.getElementById('lock-screen');
-const lockTitle = document.getElementById('lock-title');
-const lockSub = document.getElementById('lock-sub');
-const lockError = document.getElementById('lock-error');
-const pinDotsEl = document.getElementById('pin-dots');
-const appEl = document.getElementById('app');
-
-let pinBuffer = '';
-let pinMode = 'unlock';   // 'unlock' | 'setup1' | 'setup2' | 'change-old' | 'change1' | 'change2'
-let pinTemp = '';
-
-async function sha256Hex(str) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-function randomSalt() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-function renderPinDots() {
-  const spans = pinDotsEl.querySelectorAll('span');
-  spans.forEach((s, i) => s.classList.toggle('filled', i < pinBuffer.length));
-}
-function startLockFlow() {
-  if (!state.pinHash) {
-    pinMode = 'setup1';
-    lockTitle.textContent = 'PIN einrichten';
-    lockSub.textContent = 'Wähle einen 4-stelligen Code.';
-  } else if (sessionStorage.getItem('ht_unlocked') === '1') {
-    unlockApp();
-    return;
-  } else {
-    pinMode = 'unlock';
-    lockTitle.textContent = 'PIN eingeben';
-    lockSub.textContent = '';
-  }
-  pinBuffer = '';
-  lockError.textContent = '';
-  renderPinDots();
-  lockScreen.style.display = 'flex';
-  appEl.hidden = true;
-}
-function unlockApp() {
-  lockScreen.style.display = 'none';
-  appEl.hidden = false;
-  sessionStorage.setItem('ht_unlocked', '1');
-  renderAll();
-}
-
-document.getElementById('keypad').addEventListener('click', async (e) => {
-  const btn = e.target.closest('button');
-  if (!btn) return;
-  const k = btn.dataset.k;
-  lockError.textContent = '';
-
-  if (k === 'back') { pinBuffer = pinBuffer.slice(0, -1); renderPinDots(); return; }
-  if (k === 'forgot') {
-    if (confirm('Wirklich ALLE Daten löschen und den PIN zurücksetzen? Das kann nicht rückgängig gemacht werden.')) {
-      localStorage.removeItem(STORAGE_KEY);
-      sessionStorage.removeItem('ht_unlocked');
-      state = loadState();
-      pinBuffer = '';
-      startLockFlow();
-    }
-    return;
-  }
-  pinBuffer += k;
-  renderPinDots();
-  if (pinBuffer.length < 4) return;
-
-  const entered = pinBuffer;
-  pinBuffer = '';
-
-  if (pinMode === 'setup1') {
-    pinTemp = entered;
-    pinMode = 'setup2';
-    lockTitle.textContent = 'PIN bestätigen';
-    lockSub.textContent = 'Gib den Code noch einmal ein.';
-    renderPinDots();
-    return;
-  }
-  if (pinMode === 'setup2') {
-    if (entered !== pinTemp) {
-      lockError.textContent = 'Codes stimmen nicht überein. Nochmal von vorn.';
-      pinMode = 'setup1';
-      lockTitle.textContent = 'PIN einrichten';
-      lockSub.textContent = 'Wähle einen 4-stelligen Code.';
-      renderPinDots();
-      return;
-    }
-    state.salt = randomSalt();
-    state.pinHash = await sha256Hex(state.salt + entered);
-    saveState();
-    unlockApp();
-    return;
-  }
-  if (pinMode === 'unlock') {
-    const hash = await sha256Hex(state.salt + entered);
-    if (hash === state.pinHash) {
-      unlockApp();
-    } else {
-      lockError.textContent = 'Falscher PIN.';
-      renderPinDots();
-    }
-    return;
-  }
-  if (pinMode === 'change-old') {
-    const hash = await sha256Hex(state.salt + entered);
-    if (hash !== state.pinHash) {
-      lockError.textContent = 'Falscher PIN.';
-      renderPinDots();
-      return;
-    }
-    pinMode = 'change1';
-    lockTitle.textContent = 'Neuer PIN';
-    lockSub.textContent = 'Wähle einen neuen 4-stelligen Code.';
-    renderPinDots();
-    return;
-  }
-  if (pinMode === 'change1') {
-    pinTemp = entered;
-    pinMode = 'change2';
-    lockTitle.textContent = 'Neuer PIN bestätigen';
-    lockSub.textContent = '';
-    renderPinDots();
-    return;
-  }
-  if (pinMode === 'change2') {
-    if (entered !== pinTemp) {
-      lockError.textContent = 'Codes stimmen nicht überein.';
-      pinMode = 'change1';
-      lockTitle.textContent = 'Neuer PIN';
-      renderPinDots();
-      return;
-    }
-    state.salt = randomSalt();
-    state.pinHash = await sha256Hex(state.salt + entered);
-    saveState();
-    unlockApp();
-    return;
-  }
-});
-
-document.getElementById('btn-change-pin').addEventListener('click', () => {
-  pinMode = 'change-old';
-  pinBuffer = '';
-  lockError.textContent = '';
-  lockTitle.textContent = 'Aktuellen PIN eingeben';
-  lockSub.textContent = '';
-  renderPinDots();
-  lockScreen.style.display = 'flex';
-  appEl.hidden = true;
-});
-
 /* ================= TAB NAVIGATION ================= */
 document.querySelectorAll('.navbtn').forEach(btn => {
-  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  btn.addEventListener('click', () => {
+    switchTab(btn.dataset.tab);
+    if (btn.dataset.tab === 'erfassen') showDateStep();
+  });
 });
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -390,31 +239,39 @@ function renderErfassenValues() {
   const meTimeSubEl = document.getElementById('habit-sub-metime');
   if (meTimeSubEl) meTimeSubEl.textContent = describeMeTimeDetail(day.habits.metime, day.meTimeDetail);
 
-  document.querySelectorAll('.date-switch .dbtn').forEach(b => b.classList.remove('active'));
-  const today = fmtDate(new Date());
-  const yesterday = addDays(today, -1);
-  if (currentDate === today) document.querySelector('.dbtn[data-d="today"]').classList.add('active');
-  else if (currentDate === yesterday) document.querySelector('.dbtn[data-d="yesterday"]').classList.add('active');
-  else document.querySelector('.dbtn[data-d="pick"]').classList.add('active');
+  datePicker.value = currentDate;
 }
 
-document.querySelectorAll('.dbtn').forEach(btn => {
+const erfassenStepDate = document.getElementById('erfassen-step-date');
+const erfassenStepDay = document.getElementById('erfassen-step-day');
+
+function showDateStep() {
+  erfassenStepDate.hidden = false;
+  erfassenStepDay.hidden = true;
+}
+function showDayStep(dateStr) {
+  currentDate = dateStr;
+  erfassenStepDate.hidden = true;
+  erfassenStepDay.hidden = false;
+  renderErfassenValues();
+}
+
+document.querySelectorAll('button.dbtn-big').forEach(btn => {
   btn.addEventListener('click', () => {
     const d = btn.dataset.d;
     const today = fmtDate(new Date());
-    if (d === 'today') { currentDate = today; renderErfassenValues(); }
-    else if (d === 'yesterday') { currentDate = addDays(today, -1); renderErfassenValues(); }
-    else if (d === 'pick') { datePicker.value = currentDate; datePicker.showPicker ? datePicker.showPicker() : datePicker.click(); }
+    if (d === 'today') showDayStep(today);
+    else if (d === 'yesterday') showDayStep(addDays(today, -1));
   });
 });
 datePicker.addEventListener('change', () => {
-  if (datePicker.value) { currentDate = datePicker.value; renderErfassenValues(); }
+  if (datePicker.value) showDayStep(datePicker.value);
 });
+document.getElementById('change-date-btn').addEventListener('click', showDateStep);
 
 function jumpToDate(dateStr) {
-  currentDate = dateStr;
-  renderErfassenValues();
   switchTab('erfassen');
+  showDayStep(dateStr);
 }
 
 /* ================= CHIP PICKER HELPER ================= */
@@ -688,19 +545,24 @@ function renderMoodChart(dates) {
 function computeStreaks(habitId) {
   const dates = allDatesSorted();
   if (!dates.length) return { current: 0, best: 0 };
+  const wantTrue = !HABITS_BY_ID[habitId].negative;
+  // an unlogged day never counts toward a streak (positive or negative) — no entry means no proof either way
+  const matches = (dateStr) => {
+    const entry = state.days[dateStr];
+    return entry ? !!entry.habits[habitId] === wantTrue : false;
+  };
   const first = dates[0], today = fmtDate(new Date());
-  let best = 0, run = 0, current = 0;
+  let best = 0, run = 0;
   let d = first;
-  const set = new Set(dates);
   while (d <= today) {
-    const entry = state.days[d];
-    const truthy = entry && !!entry.habits[habitId];
-    if (truthy) { run++; best = Math.max(best, run); } else { run = 0; }
+    if (matches(d)) { run++; best = Math.max(best, run); } else { run = 0; }
     d = addDays(d, 1);
   }
-  // current streak: walk backward from today (or yesterday if today not logged yet)
-  let cursor = state.days[today] ? today : addDays(today, -1);
-  while (state.days[cursor] && state.days[cursor].habits[habitId]) {
+  // current streak: walk backward from today, bounded by the first ever logged day
+  let current = 0;
+  let cursor = today;
+  while (cursor >= first) {
+    if (!matches(cursor)) break;
     current++;
     cursor = addDays(cursor, -1);
   }
@@ -721,12 +583,15 @@ function renderHabitStats(dates) {
       const trueCount = dates.filter(d => state.days[d].habits[h.id]).length;
       const pct = Math.round((trueCount / dates.length) * 100);
       const { current, best } = computeStreaks(h.id);
+      const streakLabel = h.negative
+        ? `Aktuell ${current} Tag(e) ohne diese Aktivität · Beste Serie ohne: ${best} Tag(e)`
+        : `Aktuelle Serie: ${current} Tag(e) · Beste Serie: ${best} Tag(e)`;
       const row = document.createElement('div');
       row.className = 'stat-row';
       row.innerHTML = `
         <div class="stat-top"><span>${h.emoji} ${h.label}</span><span>${pct}% (${trueCount}/${dates.length})</span></div>
-        <div class="stat-bar-bg"><div class="stat-bar-fg" style="width:${pct}%"></div></div>
-        <div class="stat-streaks">Aktuelle Serie: ${current} Tag(e) · Beste Serie: ${best} Tag(e)</div>
+        <div class="stat-bar-bg"><div class="stat-bar-fg${h.negative ? ' negative' : ''}" style="width:${pct}%"></div></div>
+        <div class="stat-streaks">${streakLabel}</div>
       `;
       el.appendChild(row);
     });
@@ -870,9 +735,19 @@ function streakInsights() {
   HABITS.forEach(h => {
     const { current, best } = computeStreaks(h.id);
     if (current >= 2) {
-      out.push({ strength: current / 10, text: `🔥 Aktuelle Serie bei „${h.label}": ${current} Tage in Folge.` });
+      out.push({
+        strength: current / 10,
+        text: h.negative
+          ? `🔥 ${current} Tage ohne „${h.label}" in Folge.`
+          : `🔥 Aktuelle Serie bei „${h.label}": ${current} Tage in Folge.`
+      });
     } else if (best >= 3) {
-      out.push({ strength: best / 20, text: `🔥 Beste bisherige Serie bei „${h.label}": ${best} Tage in Folge.` });
+      out.push({
+        strength: best / 20,
+        text: h.negative
+          ? `🔥 Beste bisherige Serie ohne „${h.label}": ${best} Tage in Folge.`
+          : `🔥 Beste bisherige Serie bei „${h.label}": ${best} Tage in Folge.`
+      });
     }
   });
   return out;
@@ -1037,6 +912,51 @@ document.getElementById('btn-export').addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
+function toCsvField(value) {
+  const s = value == null ? '' : String(value);
+  return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function buildCsv() {
+  const header = [
+    'Datum', 'Wochentag', 'Stimmung', 'Notiz',
+    ...HABITS.map(h => h.label),
+    'Date_Name', 'Date_Aktivitaet', 'Date_Typ',
+    'Sex_Name', 'Sex_Praktiken', 'Sex_Bewertung',
+    'MeTime_Aktivitaeten',
+  ];
+  const rows = allDatesSorted().map(d => {
+    const day = state.days[d];
+    const typeLabel = day.dateDetail && day.dateDetail.type === 'erstes' ? 'Erstes Date' : day.dateDetail && day.dateDetail.type === 'folge' ? 'Folgedate' : '';
+    return [
+      d,
+      WEEKDAYS_FULL[weekdayIndexMon0(d)],
+      day.mood != null ? day.mood : '',
+      day.note || '',
+      ...HABITS.map(h => day.habits[h.id] ? 1 : 0),
+      day.dateDetail ? day.dateDetail.name || '' : '',
+      day.dateDetail ? day.dateDetail.activity || '' : '',
+      typeLabel,
+      day.sexDetail ? day.sexDetail.name || '' : '',
+      day.sexDetail ? (day.sexDetail.practices || []).join(', ') : '',
+      day.sexDetail && day.sexDetail.rating ? day.sexDetail.rating : '',
+      day.meTimeDetail ? (day.meTimeDetail.activities || []).join(', ') : '',
+    ];
+  });
+  const lines = [header, ...rows].map(row => row.map(toCsvField).join(';'));
+  return '﻿' + lines.join('\r\n');
+}
+
+document.getElementById('btn-export-csv').addEventListener('click', () => {
+  const blob = new Blob([buildCsv()], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `habit-export-${fmtDate(new Date())}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
 document.getElementById('import-file').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -1063,10 +983,9 @@ document.getElementById('btn-wipe').addEventListener('click', () => {
   if (confirm('Wirklich ALLE Daten unwiderruflich löschen?')) {
     if (confirm('Bist du sicher? Dies kann nicht rückgängig gemacht werden.')) {
       localStorage.removeItem(STORAGE_KEY);
-      sessionStorage.removeItem('ht_unlocked');
       state = loadState();
       renderAll();
-      startLockFlow();
+      showDateStep();
     }
   }
 });
@@ -1079,9 +998,7 @@ function renderAll() {
   renderVerlauf();
 }
 
-renderHabitList();
-renderErfassenValues();
-startLockFlow();
+renderAll();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

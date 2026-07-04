@@ -22,27 +22,6 @@ body{
 .dim{color:var(--text-dim);}
 .small{font-size:.82rem;line-height:1.4;}
 
-/* ---------- LOCK SCREEN ---------- */
-#lock-screen{
-  position:fixed;inset:0;background:var(--bg);
-  display:flex;align-items:center;justify-content:center;z-index:50;
-  padding-bottom:env(safe-area-inset-bottom);
-}
-.lock-box{width:100%;max-width:340px;padding:24px;text-align:center;}
-.lock-icon{font-size:2.4rem;margin-bottom:8px;}
-.lock-box h1{font-size:1.2rem;margin:0 0 4px;}
-.pin-dots{display:flex;justify-content:center;gap:16px;margin:22px 0 8px;}
-.pin-dots span{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--text-dim);}
-.pin-dots span.filled{background:var(--accent);border-color:var(--accent);}
-.error-text{color:var(--danger);min-height:1.2em;font-size:.85rem;}
-.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;}
-.keypad button{
-  padding:16px 0;font-size:1.3rem;border-radius:14px;border:none;
-  background:var(--surface);color:var(--text);
-}
-.keypad button.ghost{background:transparent;color:var(--text-dim);font-size:.85rem;}
-.keypad button:active{background:var(--surface2);}
-
 /* ---------- APP LAYOUT ---------- */
 #app{position:fixed;inset:0;display:flex;flex-direction:column;}
 #main{
@@ -60,16 +39,38 @@ h3{font-size:.95rem;margin:0 0 10px;color:var(--text);}
 }
 
 /* date switch */
-.date-switch{display:flex;gap:8px;margin-bottom:10px;}
-.dbtn{
-  flex:1;padding:10px 6px;border-radius:12px;border:1px solid var(--border);
-  background:var(--surface);color:var(--text-dim);font-size:.85rem;
-}
-.dbtn.active{background:var(--accent-dim);color:#fff;border-color:var(--accent);}
 .hidden-date-input{
   position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;
 }
 #current-date-label{margin:6px 0 16px;font-size:1.15rem;}
+
+/* step 1: date choice */
+.date-step{
+  display:none;flex-direction:column;justify-content:center;
+  min-height:65vh;text-align:center;
+}
+.date-step:not([hidden]){display:flex;}
+.date-step-title{font-size:1.15rem;margin:0 0 24px;color:var(--text);}
+.date-switch-big{display:flex;flex-direction:column;gap:12px;}
+.dbtn-big{
+  padding:20px;border-radius:16px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-size:1.05rem;font-weight:600;
+  text-align:center;
+}
+.dbtn-big:active{background:var(--surface2);}
+
+.date-picker-label{margin:18px 0 8px;}
+.date-input-visible{
+  color-scheme:dark;
+  width:100%;padding:18px;border-radius:16px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-size:1rem;font-family:inherit;
+}
+
+/* step 2: back to date choice */
+.change-date-btn{
+  background:none;border:none;color:var(--accent);font-size:.85rem;
+  padding:4px 0 12px;display:block;
+}
 
 /* mood */
 .mood-row{display:flex;justify-content:space-between;gap:6px;}
@@ -128,6 +129,7 @@ textarea{
 .stat-top{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:4px;}
 .stat-bar-bg{height:8px;border-radius:5px;background:var(--surface2);overflow:hidden;}
 .stat-bar-fg{height:100%;background:var(--accent);border-radius:5px;}
+.stat-bar-fg.negative{background:var(--danger);}
 .stat-streaks{font-size:.75rem;color:var(--text-dim);margin-top:3px;}
 
 select{

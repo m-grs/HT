@@ -1,9 +1,9 @@
-const CACHE_NAME = 'habittracker-v6';
+const CACHE_NAME = 'habittracker-v15';
 const ASSETS = [
   './',
-  './index.html?v=5',
-  './style.css?v=4',
-  './app.js?v=5',
+  './index.html?v=11',
+  './style.css?v=10',
+  './app.js?v=11',
   './manifest.json?v=1',
   './icon-180.png?v=1',
   './icon-512.png?v=1',
