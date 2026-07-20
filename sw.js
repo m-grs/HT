@@ -1,12 +1,12 @@
-const CACHE_NAME = 'habittracker-v15';
+const CACHE_NAME = 'habittracker-v20';
 const ASSETS = [
   './',
-  './index.html?v=11',
-  './style.css?v=10',
-  './app.js?v=11',
-  './manifest.json?v=1',
-  './icon-180.png?v=1',
-  './icon-512.png?v=1',
+  './index.html',
+  './style.css',
+  './app.js',
+  './manifest.json',
+  './icon-180.png',
+  './icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
@@ -22,15 +22,16 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Network-first: Updates erscheinen sofort, der Cache dient nur als Offline-Fallback
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      const fetchPromise = fetch(e.request).then(networkRes => {
-        caches.open(CACHE_NAME).then(cache => cache.put(e.request, networkRes.clone()));
-        return networkRes;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(e.request).then(res => {
+      if (res && res.ok) {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
+      }
+      return res;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });

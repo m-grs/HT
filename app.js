@@ -5,6 +5,7 @@ const HABITS = [
   { id: 'arbeit',         label: 'Gearbeitet',           emoji: '💼' },
   { id: 'dienstunfaehig', label: 'Dienstunfähig',        emoji: '🤕', negative: true },
   { id: 'erkaeltet',      label: 'Erkältet',             emoji: '🤧', negative: true },
+  { id: 'migraene',       label: 'Migräne',              emoji: '🤯', negative: true },
   { id: 'therapie',       label: 'Therapiegespräch gehabt', emoji: '🛋️' },
   { id: 'sport',          label: 'Fitnessstudio',        emoji: '🏋️' },
   { id: 'beachvolleyball',label: 'Beachvolleyball gespielt', emoji: '🏐' },
@@ -18,15 +19,16 @@ const HABITS = [
   { id: 'feiern',         label: 'Feiern gegangen',      emoji: '🎉' },
   { id: 'metime',         label: 'Me Time',              emoji: '🧖' },
   { id: 'doener',         label: 'Döner gegessen',       emoji: '🥙' },
+  { id: 'urlaub',         label: 'Urlaub',               emoji: '🏖️' },
   { id: 'stress',         label: 'Viel Stress',          emoji: '⚡', negative: true },
 ];
 const HABITS_BY_ID = Object.fromEntries(HABITS.map(h => [h.id, h]));
 
 const CATEGORIES = [
-  { name: 'Arbeit & Gesundheit',     ids: ['arbeit', 'dienstunfaehig', 'erkaeltet', 'therapie'] },
+  { name: 'Arbeit & Gesundheit',     ids: ['arbeit', 'dienstunfaehig', 'erkaeltet', 'migraene', 'therapie'] },
   { name: 'Fitness & Körper',        ids: ['sport', 'beachvolleyball', 'schritte', 'schlaf'] },
   { name: 'Beziehung & Intimität',   ids: ['date', 'onaniert', 'porno', 'sex'] },
-  { name: 'Soziales & Freizeit',     ids: ['freunde', 'feiern', 'metime', 'doener'] },
+  { name: 'Soziales & Freizeit',     ids: ['freunde', 'feiern', 'metime', 'doener', 'urlaub'] },
   { name: 'Konsum & Wohlbefinden',   ids: ['stress'] },
 ];
 
@@ -43,21 +45,65 @@ let state = loadState();
 let currentDate = fmtDate(new Date());
 let currentPeriod = 30;
 
+// bringt jeden Zustand (frisch, alt, importiert) in die aktuelle Struktur – schützt vor Abstürzen durch alte Backups
+function normalizeState(s) {
+  if (!s || typeof s !== 'object') s = {};
+  s.days = (s.days && typeof s.days === 'object') ? s.days : {};
+  Object.keys(s.days).forEach(key => {
+    const day = s.days[key];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !day || typeof day !== 'object') { delete s.days[key]; return; }
+    day.habits = (day.habits && typeof day.habits === 'object') ? day.habits : {};
+    if (typeof day.mood !== 'number' || day.mood < 1 || day.mood > 5) day.mood = null;
+    if (typeof day.note !== 'string') day.note = '';
+    if (dayIsEmpty(day)) delete s.days[key];
+  });
+  ['dateActivities', 'people', 'sexPractices', 'meTimeActivities', 'locations'].forEach(k => {
+    if (!Array.isArray(s[k])) s[k] = [];
+    s[k] = s[k].filter(v => typeof v === 'string' && v);
+  });
+  if (!Array.isArray(s.collapsedCategories)) s.collapsedCategories = [];
+  s.collapsedCategories = s.collapsedCategories.filter(v => typeof v === 'string');
+  pruneLibraries(s);
+  return s;
+}
+
+// entfernt aus den Auswahl-Bibliotheken alle Einträge, die auf keinem Tag tatsächlich verwendet wurden
+// (verhindert, dass nie genutzte / vertippte Merkmale dauerhaft in der Übersicht bleiben)
+function pruneLibraries(s) {
+  const used = { people: new Set(), dateActivities: new Set(), sexPractices: new Set(), meTimeActivities: new Set(), locations: new Set() };
+  Object.values(s.days).forEach(day => {
+    if (day.dateDetail) {
+      if (day.dateDetail.name) used.people.add(day.dateDetail.name);
+      if (day.dateDetail.activity) used.dateActivities.add(day.dateDetail.activity);
+    }
+    if (day.sexDetail) {
+      if (day.sexDetail.name) used.people.add(day.sexDetail.name);
+      (day.sexDetail.practices || []).forEach(p => used.sexPractices.add(p));
+    }
+    if (day.meTimeDetail) (day.meTimeDetail.activities || []).forEach(a => used.meTimeActivities.add(a));
+    if (day.urlaubDetail && day.urlaubDetail.location) used.locations.add(day.urlaubDetail.location);
+  });
+  Object.keys(used).forEach(k => { s[k] = s[k].filter(v => used[k].has(v)); });
+}
+
+// ein Tag ohne aktive Habits, Stimmung und Notiz zählt nicht als erfasst und wird entfernt
+function dayIsEmpty(day) {
+  return !Object.values(day.habits).some(Boolean)
+    && day.mood == null
+    && !(day.note || '').trim();
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      parsed.dateActivities = parsed.dateActivities || [];
-      parsed.people = parsed.people || [];
-      parsed.sexPractices = parsed.sexPractices || [];
-      parsed.meTimeActivities = parsed.meTimeActivities || [];
-      return parsed;
-    }
+    if (raw) return normalizeState(JSON.parse(raw));
   } catch (e) { /* ignore corrupt data */ }
-  return { days: {}, dateActivities: [], people: [], sexPractices: [], meTimeActivities: [] };
+  return normalizeState({});
 }
 function saveState() {
+  Object.keys(state.days).forEach(key => {
+    if (dayIsEmpty(state.days[key])) delete state.days[key];
+  });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 function getDay(dateStr, create) {
@@ -94,7 +140,8 @@ function weekdayIndexMon0(dateStr) {
 document.querySelectorAll('.navbtn').forEach(btn => {
   btn.addEventListener('click', () => {
     switchTab(btn.dataset.tab);
-    if (btn.dataset.tab === 'erfassen') showDateStep();
+    // beim Wechsel auf "Erfassen" immer auf den heutigen Tag zurückspringen
+    if (btn.dataset.tab === 'erfassen') setCurrentDate(fmtDate(new Date()));
   });
 });
 function switchTab(name) {
@@ -109,7 +156,6 @@ function switchTab(name) {
 /* ================= ERFASSEN TAB ================= */
 const habitListEl = document.getElementById('habit-list');
 const currentDateLabel = document.getElementById('current-date-label');
-const datePicker = document.getElementById('date-picker');
 const noteField = document.getElementById('note-field');
 const toastEl = document.getElementById('save-toast');
 let toastTimer = null;
@@ -124,30 +170,54 @@ const DETAIL_HABITS = {
   date: { detailKey: 'dateDetail', open: () => openDateModal() },
   sex: { detailKey: 'sexDetail', open: () => openSexModal() },
   metime: { detailKey: 'meTimeDetail', open: () => openMeTimeModal() },
+  urlaub: { detailKey: 'urlaubDetail', open: () => openUrlaubModal() },
 };
 function defaultDetailFor(id) {
   if (id === 'date') return { activity: '', type: null, name: '' };
   if (id === 'metime') return { activities: [] };
+  if (id === 'urlaub') return { location: '' };
   return { name: '', practices: [], rating: null };
 }
 
 function renderHabitList() {
-  habitListEl.innerHTML = CATEGORIES.map(cat => `
-    <div class="habit-category">${cat.name}</div>
-    ${cat.ids.map(id => {
+  habitListEl.innerHTML = CATEGORIES.map(cat => {
+    const collapsed = state.collapsedCategories.includes(cat.name);
+    const rows = cat.ids.map(id => {
       const h = HABITS_BY_ID[id];
       const editable = DETAIL_HABITS[h.id] ? ' data-editable' : '';
       return `
         <div class="habit-row">
           <div class="habit-label"${editable}>
-            <span class="habit-emoji">${h.emoji}</span><span>${h.label}</span>
+            <span class="habit-emoji">${h.emoji}</span><span>${escapeHtml(h.label)}</span>
           </div>
-          <div class="switch" data-id="${h.id}"></div>
+          <button type="button" class="switch" role="switch" aria-checked="false" aria-label="${escapeHtml(h.label)}" data-id="${h.id}"></button>
         </div>
         ${DETAIL_HABITS[h.id] ? `<div class="habit-sub" id="habit-sub-${h.id}"></div>` : ''}
       `;
-    }).join('')}
-  `).join('');
+    }).join('');
+    return `
+      <div class="habit-cat${collapsed ? ' collapsed' : ''}" data-cat="${escapeHtml(cat.name)}">
+        <button type="button" class="cat-header" aria-expanded="${!collapsed}">
+          <span class="cat-name">${escapeHtml(cat.name)}</span>
+          <span class="cat-summary"></span>
+          <span class="cat-chevron">▾</span>
+        </button>
+        <div class="cat-body">${rows}</div>
+      </div>
+    `;
+  }).join('');
+
+  habitListEl.querySelectorAll('.cat-header').forEach(hdr => {
+    hdr.addEventListener('click', () => {
+      const catEl = hdr.closest('.habit-cat');
+      const collapsed = catEl.classList.toggle('collapsed');
+      hdr.setAttribute('aria-expanded', String(!collapsed));
+      const set = new Set(state.collapsedCategories);
+      if (collapsed) set.add(catEl.dataset.cat); else set.delete(catEl.dataset.cat);
+      state.collapsedCategories = [...set];
+      saveState();
+    });
+  });
   habitListEl.querySelectorAll('.switch').forEach(sw => {
     sw.addEventListener('click', () => toggleHabit(sw.dataset.id));
   });
@@ -163,21 +233,24 @@ function renderHabitList() {
 function toggleHabit(id) {
   const day = getDay(currentDate, true);
   day.habits[id] = !day.habits[id];
-  if (DETAIL_HABITS[id]) {
-    const detailKey = DETAIL_HABITS[id].detailKey;
-    if (day.habits[id]) {
-      day[detailKey] = day[detailKey] || defaultDetailFor(id);
-      saveState();
-      renderErfassenValues();
-      DETAIL_HABITS[id].open();
-      return;
-    } else {
-      day[detailKey] = null;
-    }
+  if (DETAIL_HABITS[id] && day.habits[id]) {
+    ensureDetail(id);
+    saveState();
+    renderErfassenValues();
+    DETAIL_HABITS[id].open();
+    return;
   }
+  // beim Ausschalten bleiben die Details erhalten – sie zählen erst wieder, wenn der Habit aktiv ist
   saveState();
   renderErfassenValues();
   showToast();
+}
+
+function ensureDetail(id) {
+  const day = getDay(currentDate, true);
+  const key = DETAIL_HABITS[id].detailKey;
+  day[key] = day[key] || defaultDetailFor(id);
+  return day[key];
 }
 
 function describeDateDetail(active, detail) {
@@ -195,6 +268,10 @@ function describeMeTimeDetail(active, detail) {
   if (!active || !detail) return '';
   return (detail.activities || []).join(', ');
 }
+function describeUrlaubDetail(active, detail) {
+  if (!active || !detail) return '';
+  return detail.location || '';
+}
 
 function setMood(value) {
   const day = getDay(currentDate, true);
@@ -209,21 +286,31 @@ document.getElementById('mood-row').addEventListener('click', (e) => {
   if (btn) setMood(Number(btn.dataset.m));
 });
 
+let noteTimer = null;
+let notePending = false;
 noteField.addEventListener('input', () => {
-  clearTimeout(noteField._t);
-  noteField._t = setTimeout(() => {
-    const day = getDay(currentDate, true);
-    day.note = noteField.value;
-    saveState();
-    showToast();
-  }, 500);
+  notePending = true;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(flushNote, 500);
 });
+// speichert eine noch ausstehende Notiz sofort – muss vor jedem Wechsel von currentDate laufen
+function flushNote() {
+  if (!notePending) return;
+  notePending = false;
+  clearTimeout(noteTimer);
+  const day = getDay(currentDate, true);
+  day.note = noteField.value;
+  saveState();
+  showToast();
+}
 
 function renderErfassenValues() {
   const day = getDay(currentDate, false) || { habits: {}, mood: null, note: '' };
   currentDateLabel.textContent = humanDate(currentDate);
   habitListEl.querySelectorAll('.switch').forEach(sw => {
-    sw.classList.toggle('on', !!day.habits[sw.dataset.id]);
+    const on = !!day.habits[sw.dataset.id];
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-checked', String(on));
   });
   document.querySelectorAll('#mood-row button').forEach(b => {
     b.classList.toggle('active', Number(b.dataset.m) === day.mood);
@@ -239,39 +326,43 @@ function renderErfassenValues() {
   const meTimeSubEl = document.getElementById('habit-sub-metime');
   if (meTimeSubEl) meTimeSubEl.textContent = describeMeTimeDetail(day.habits.metime, day.meTimeDetail);
 
-  datePicker.value = currentDate;
+  const urlaubSubEl = document.getElementById('habit-sub-urlaub');
+  if (urlaubSubEl) urlaubSubEl.textContent = describeUrlaubDetail(day.habits.urlaub, day.urlaubDetail);
+
+  // Zusammenfassung (aktive Emojis) für eingeklappte Kategorien aktualisieren
+  habitListEl.querySelectorAll('.habit-cat').forEach(catEl => {
+    const cat = CATEGORIES.find(c => c.name === catEl.dataset.cat);
+    const sumEl = catEl.querySelector('.cat-summary');
+    if (cat && sumEl) {
+      sumEl.textContent = cat.ids.filter(id => day.habits[id]).map(id => HABITS_BY_ID[id].emoji).join(' ');
+    }
+  });
+
+  const today = fmtDate(new Date());
+  const yesterday = addDays(today, -1);
+  document.querySelectorAll('.date-switch .dbtn').forEach(b => {
+    const d = b.dataset.d;
+    b.classList.toggle('active', (d === 'today' && currentDate === today) || (d === 'yesterday' && currentDate === yesterday));
+  });
 }
 
-const erfassenStepDate = document.getElementById('erfassen-step-date');
-const erfassenStepDay = document.getElementById('erfassen-step-day');
-
-function showDateStep() {
-  erfassenStepDate.hidden = false;
-  erfassenStepDay.hidden = true;
-}
-function showDayStep(dateStr) {
+// wechselt den erfassten Tag, speichert vorher eine offene Notiz und rendert neu
+function setCurrentDate(dateStr) {
+  flushNote();
   currentDate = dateStr;
-  erfassenStepDate.hidden = true;
-  erfassenStepDay.hidden = false;
   renderErfassenValues();
 }
 
-document.querySelectorAll('button.dbtn-big').forEach(btn => {
+document.querySelectorAll('.date-switch .dbtn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const d = btn.dataset.d;
     const today = fmtDate(new Date());
-    if (d === 'today') showDayStep(today);
-    else if (d === 'yesterday') showDayStep(addDays(today, -1));
+    setCurrentDate(btn.dataset.d === 'yesterday' ? addDays(today, -1) : today);
   });
 });
-datePicker.addEventListener('change', () => {
-  if (datePicker.value) showDayStep(datePicker.value);
-});
-document.getElementById('change-date-btn').addEventListener('click', showDateStep);
 
 function jumpToDate(dateStr) {
   switchTab('erfassen');
-  showDayStep(dateStr);
+  setCurrentDate(dateStr);
 }
 
 /* ================= CHIP PICKER HELPER ================= */
@@ -291,6 +382,34 @@ function wireNewEntryInput(inputEl, onCommit) {
   inputEl.addEventListener('blur', commit);
 }
 
+// verdrahtet eine Chip-Liste + Neueingabe-Feld mit einem Detail-Feld
+// getLibrary/getDetail sind Getter, damit sie nach einem Backup-Import nicht auf den alten Zustand zeigen
+function wireChipPicker(listEl, inputEl, getLibrary, getDetail, field, multi, rerender) {
+  listEl.addEventListener('click', (e) => {
+    const chip = e.target.closest('.activity-chip');
+    if (!chip) return;
+    const detail = getDetail();
+    const val = chip.dataset.val;
+    if (multi) {
+      const idx = detail[field].indexOf(val);
+      if (idx === -1) detail[field].push(val); else detail[field].splice(idx, 1);
+    } else {
+      detail[field] = detail[field] === val ? '' : val;
+    }
+    saveState();
+    rerender();
+  });
+  wireNewEntryInput(inputEl, (val) => {
+    const lib = getLibrary();
+    if (!lib.includes(val)) lib.push(val);
+    const detail = getDetail();
+    if (multi) { if (!detail[field].includes(val)) detail[field].push(val); }
+    else detail[field] = val;
+    saveState();
+    rerender();
+  });
+}
+
 /* ================= DATE DETAIL MODAL ================= */
 const dateModal = document.getElementById('date-modal');
 const activityListEl = document.getElementById('activity-list');
@@ -299,8 +418,7 @@ const datePersonListEl = document.getElementById('date-person-list');
 const datePersonNewInput = document.getElementById('date-person-new-input');
 
 function openDateModal() {
-  const day = getDay(currentDate, true);
-  day.dateDetail = day.dateDetail || { activity: '', type: null, name: '' };
+  ensureDetail('date');
   renderDateModal();
   dateModal.hidden = false;
 }
@@ -309,9 +427,7 @@ function closeDateModal() {
   renderErfassenValues();
 }
 function renderDateModal() {
-  const day = getDay(currentDate, true);
-  const detail = day.dateDetail;
-
+  const detail = ensureDetail('date');
   document.querySelectorAll('#date-modal .type-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.type === detail.type);
   });
@@ -321,44 +437,15 @@ function renderDateModal() {
 
 document.querySelectorAll('#date-modal .type-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const day = getDay(currentDate, true);
-    day.dateDetail.type = day.dateDetail.type === btn.dataset.type ? null : btn.dataset.type;
+    const detail = ensureDetail('date');
+    detail.type = detail.type === btn.dataset.type ? null : btn.dataset.type;
     saveState();
     renderDateModal();
   });
 });
 
-datePersonListEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.activity-chip');
-  if (!chip) return;
-  const day = getDay(currentDate, true);
-  day.dateDetail.name = day.dateDetail.name === chip.dataset.val ? '' : chip.dataset.val;
-  saveState();
-  renderDateModal();
-});
-wireNewEntryInput(datePersonNewInput, (val) => {
-  const day = getDay(currentDate, true);
-  if (!state.people.includes(val)) state.people.push(val);
-  day.dateDetail.name = val;
-  saveState();
-  renderDateModal();
-});
-
-activityListEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.activity-chip');
-  if (!chip) return;
-  const day = getDay(currentDate, true);
-  day.dateDetail.activity = day.dateDetail.activity === chip.dataset.val ? '' : chip.dataset.val;
-  saveState();
-  renderDateModal();
-});
-wireNewEntryInput(activityNewInput, (val) => {
-  const day = getDay(currentDate, true);
-  if (!state.dateActivities.includes(val)) state.dateActivities.push(val);
-  day.dateDetail.activity = val;
-  saveState();
-  renderDateModal();
-});
+wireChipPicker(datePersonListEl, datePersonNewInput, () => state.people, () => ensureDetail('date'), 'name', false, renderDateModal);
+wireChipPicker(activityListEl, activityNewInput, () => state.dateActivities, () => ensureDetail('date'), 'activity', false, renderDateModal);
 
 document.getElementById('date-modal-close').addEventListener('click', closeDateModal);
 document.getElementById('date-modal-done').addEventListener('click', closeDateModal);
@@ -371,8 +458,7 @@ const sexPracticeListEl = document.getElementById('sex-practice-list');
 const sexPracticeNewInput = document.getElementById('sex-practice-new-input');
 
 function openSexModal() {
-  const day = getDay(currentDate, true);
-  day.sexDetail = day.sexDetail || { name: '', practices: [], rating: null };
+  ensureDetail('sex');
   renderSexModal();
   sexModal.hidden = false;
 }
@@ -381,9 +467,7 @@ function closeSexModal() {
   renderErfassenValues();
 }
 function renderSexModal() {
-  const day = getDay(currentDate, true);
-  const detail = day.sexDetail;
-
+  const detail = ensureDetail('sex');
   renderChips(sexPersonListEl, state.people, p => p === detail.name);
   renderChips(sexPracticeListEl, state.sexPractices, p => detail.practices.includes(p));
   document.querySelectorAll('#sex-star-row button').forEach(b => {
@@ -391,46 +475,15 @@ function renderSexModal() {
   });
 }
 
-sexPersonListEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.activity-chip');
-  if (!chip) return;
-  const day = getDay(currentDate, true);
-  day.sexDetail.name = day.sexDetail.name === chip.dataset.val ? '' : chip.dataset.val;
-  saveState();
-  renderSexModal();
-});
-wireNewEntryInput(sexPersonNewInput, (val) => {
-  const day = getDay(currentDate, true);
-  if (!state.people.includes(val)) state.people.push(val);
-  day.sexDetail.name = val;
-  saveState();
-  renderSexModal();
-});
-
-sexPracticeListEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.activity-chip');
-  if (!chip) return;
-  const day = getDay(currentDate, true);
-  const val = chip.dataset.val;
-  const idx = day.sexDetail.practices.indexOf(val);
-  if (idx === -1) day.sexDetail.practices.push(val); else day.sexDetail.practices.splice(idx, 1);
-  saveState();
-  renderSexModal();
-});
-wireNewEntryInput(sexPracticeNewInput, (val) => {
-  const day = getDay(currentDate, true);
-  if (!state.sexPractices.includes(val)) state.sexPractices.push(val);
-  if (!day.sexDetail.practices.includes(val)) day.sexDetail.practices.push(val);
-  saveState();
-  renderSexModal();
-});
+wireChipPicker(sexPersonListEl, sexPersonNewInput, () => state.people, () => ensureDetail('sex'), 'name', false, renderSexModal);
+wireChipPicker(sexPracticeListEl, sexPracticeNewInput, () => state.sexPractices, () => ensureDetail('sex'), 'practices', true, renderSexModal);
 
 document.getElementById('sex-star-row').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (!btn) return;
-  const day = getDay(currentDate, true);
+  const detail = ensureDetail('sex');
   const val = Number(btn.dataset.star);
-  day.sexDetail.rating = day.sexDetail.rating === val ? null : val;
+  detail.rating = detail.rating === val ? null : val;
   saveState();
   renderSexModal();
 });
@@ -444,8 +497,7 @@ const meTimeActivityListEl = document.getElementById('metime-activity-list');
 const meTimeActivityNewInput = document.getElementById('metime-activity-new-input');
 
 function openMeTimeModal() {
-  const day = getDay(currentDate, true);
-  day.meTimeDetail = day.meTimeDetail || { activities: [] };
+  ensureDetail('metime');
   renderMeTimeModal();
   meTimeModal.hidden = false;
 }
@@ -454,31 +506,38 @@ function closeMeTimeModal() {
   renderErfassenValues();
 }
 function renderMeTimeModal() {
-  const day = getDay(currentDate, true);
-  const detail = day.meTimeDetail;
+  const detail = ensureDetail('metime');
   renderChips(meTimeActivityListEl, state.meTimeActivities, a => detail.activities.includes(a));
 }
 
-meTimeActivityListEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.activity-chip');
-  if (!chip) return;
-  const day = getDay(currentDate, true);
-  const val = chip.dataset.val;
-  const idx = day.meTimeDetail.activities.indexOf(val);
-  if (idx === -1) day.meTimeDetail.activities.push(val); else day.meTimeDetail.activities.splice(idx, 1);
-  saveState();
-  renderMeTimeModal();
-});
-wireNewEntryInput(meTimeActivityNewInput, (val) => {
-  const day = getDay(currentDate, true);
-  if (!state.meTimeActivities.includes(val)) state.meTimeActivities.push(val);
-  if (!day.meTimeDetail.activities.includes(val)) day.meTimeDetail.activities.push(val);
-  saveState();
-  renderMeTimeModal();
-});
+wireChipPicker(meTimeActivityListEl, meTimeActivityNewInput, () => state.meTimeActivities, () => ensureDetail('metime'), 'activities', true, renderMeTimeModal);
 
 document.getElementById('metime-modal-close').addEventListener('click', closeMeTimeModal);
 document.getElementById('metime-modal-done').addEventListener('click', closeMeTimeModal);
+
+/* ================= URLAUB MODAL ================= */
+const urlaubModal = document.getElementById('urlaub-modal');
+const urlaubLocationListEl = document.getElementById('urlaub-location-list');
+const urlaubLocationNewInput = document.getElementById('urlaub-location-new-input');
+
+function openUrlaubModal() {
+  ensureDetail('urlaub');
+  renderUrlaubModal();
+  urlaubModal.hidden = false;
+}
+function closeUrlaubModal() {
+  urlaubModal.hidden = true;
+  renderErfassenValues();
+}
+function renderUrlaubModal() {
+  const detail = ensureDetail('urlaub');
+  renderChips(urlaubLocationListEl, state.locations, l => l === detail.location);
+}
+
+wireChipPicker(urlaubLocationListEl, urlaubLocationNewInput, () => state.locations, () => ensureDetail('urlaub'), 'location', false, renderUrlaubModal);
+
+document.getElementById('urlaub-modal-close').addEventListener('click', closeUrlaubModal);
+document.getElementById('urlaub-modal-done').addEventListener('click', closeUrlaubModal);
 
 /* ================= AUSWERTUNG TAB ================= */
 document.querySelectorAll('#period-switch button').forEach(btn => {
@@ -660,24 +719,26 @@ function habitMoodInsights(dates) {
 }
 
 function habitHabitInsights(dates) {
+  const pairInsight = (A, B) => {
+    const withA = dates.filter(d => state.days[d].habits[A.id]);
+    const withoutA = dates.filter(d => !state.days[d].habits[A.id]);
+    const minN = Math.min(withA.length, withoutA.length);
+    if (minN < 1) return null;
+    const pB_A = withA.filter(d => state.days[d].habits[B.id]).length / withA.length;
+    const pB_notA = withoutA.filter(d => state.days[d].habits[B.id]).length / withoutA.length;
+    const diff = (pB_A - pB_notA) * 100;
+    if (diff < 25) return null;
+    return {
+      strength: diff / 100,
+      text: `🔗 An Tagen mit „${A.label}" kam „${B.label}" ${Math.round(pB_A * 100)}% der Zeit vor, sonst nur ${Math.round(pB_notA * 100)}%${lowDataHint(minN)}.`
+    };
+  };
+  // pro Habit-Paar nur die stärkere Richtung behalten, sonst erscheint fast jeder Zusammenhang doppelt
   const out = [];
   for (let i = 0; i < HABITS.length; i++) {
-    for (let j = 0; j < HABITS.length; j++) {
-      if (i === j) continue;
-      const A = HABITS[i], B = HABITS[j];
-      const withA = dates.filter(d => state.days[d].habits[A.id]);
-      const withoutA = dates.filter(d => !state.days[d].habits[A.id]);
-      const minN = Math.min(withA.length, withoutA.length);
-      if (minN < 1) continue;
-      const pB_A = withA.filter(d => state.days[d].habits[B.id]).length / withA.length;
-      const pB_notA = withoutA.filter(d => state.days[d].habits[B.id]).length / withoutA.length;
-      const diff = (pB_A - pB_notA) * 100;
-      if (diff >= 25) {
-        out.push({
-          strength: diff / 100,
-          text: `🔗 An Tagen mit „${A.label}" kam „${B.label}" ${Math.round(pB_A * 100)}% der Zeit vor, sonst nur ${Math.round(pB_notA * 100)}%${lowDataHint(minN)}.`
-        });
-      }
+    for (let j = i + 1; j < HABITS.length; j++) {
+      const candidates = [pairInsight(HABITS[i], HABITS[j]), pairInsight(HABITS[j], HABITS[i])].filter(Boolean);
+      if (candidates.length) out.push(candidates.sort((a, b) => b.strength - a.strength)[0]);
     }
   }
   return out;
@@ -860,7 +921,20 @@ function renderInsights(dates) {
 }
 
 /* ================= VERLAUF TAB ================= */
+const verlaufDatePicker = document.getElementById('verlauf-date-picker');
+verlaufDatePicker.min = '2000-01-01';
+verlaufDatePicker.addEventListener('change', () => {
+  const v = verlaufDatePicker.value;
+  if (!v) return;
+  const today = fmtDate(new Date());
+  if (v > today) { alert('Zukünftige Tage lassen sich nicht dokumentieren.'); verlaufDatePicker.value = ''; return; }
+  if (v < verlaufDatePicker.min) { verlaufDatePicker.value = ''; return; }
+  verlaufDatePicker.value = '';
+  jumpToDate(v);
+});
+
 function renderVerlauf() {
+  verlaufDatePicker.max = fmtDate(new Date());
   const el = document.getElementById('verlauf-list');
   const dates = allDatesSorted().reverse();
   if (!dates.length) { el.innerHTML = '<p class="dim small">Noch keine Einträge.</p>'; return; }
@@ -872,7 +946,8 @@ function renderVerlauf() {
     const dateText = describeDateDetail(day.habits.date, day.dateDetail);
     const sexText = describeSexDetail(day.habits.sex, day.sexDetail);
     const meTimeText = describeMeTimeDetail(day.habits.metime, day.meTimeDetail);
-    const detailLines = [dateText, sexText, meTimeText].filter(Boolean)
+    const urlaubText = describeUrlaubDetail(day.habits.urlaub, day.urlaubDetail);
+    const detailLines = [dateText, sexText, meTimeText, urlaubText && ('🏖️ ' + urlaubText)].filter(Boolean)
       .map(t => `<div class="habit-sub" style="margin-left:0;">${escapeHtml(t)}</div>`).join('');
     return `<div class="verlauf-row" data-date="${d}">
       <div>
@@ -924,27 +999,34 @@ function buildCsv() {
     'Date_Name', 'Date_Aktivitaet', 'Date_Typ',
     'Sex_Name', 'Sex_Praktiken', 'Sex_Bewertung',
     'MeTime_Aktivitaeten',
+    'Urlaub_Ort',
   ];
   const rows = allDatesSorted().map(d => {
     const day = state.days[d];
-    const typeLabel = day.dateDetail && day.dateDetail.type === 'erstes' ? 'Erstes Date' : day.dateDetail && day.dateDetail.type === 'folge' ? 'Folgedate' : '';
+    // Details nur exportieren, wenn der zugehörige Habit aktiv ist (abgeschaltete Habits behalten ihre Details intern)
+    const dd = day.habits.date ? day.dateDetail : null;
+    const sd = day.habits.sex ? day.sexDetail : null;
+    const md = day.habits.metime ? day.meTimeDetail : null;
+    const ud = day.habits.urlaub ? day.urlaubDetail : null;
+    const typeLabel = dd && dd.type === 'erstes' ? 'Erstes Date' : dd && dd.type === 'folge' ? 'Folgedate' : '';
     return [
       d,
       WEEKDAYS_FULL[weekdayIndexMon0(d)],
       day.mood != null ? day.mood : '',
       day.note || '',
       ...HABITS.map(h => day.habits[h.id] ? 1 : 0),
-      day.dateDetail ? day.dateDetail.name || '' : '',
-      day.dateDetail ? day.dateDetail.activity || '' : '',
+      dd ? dd.name || '' : '',
+      dd ? dd.activity || '' : '',
       typeLabel,
-      day.sexDetail ? day.sexDetail.name || '' : '',
-      day.sexDetail ? (day.sexDetail.practices || []).join(', ') : '',
-      day.sexDetail && day.sexDetail.rating ? day.sexDetail.rating : '',
-      day.meTimeDetail ? (day.meTimeDetail.activities || []).join(', ') : '',
+      sd ? sd.name || '' : '',
+      sd ? (sd.practices || []).join(', ') : '',
+      sd && sd.rating ? sd.rating : '',
+      md ? (md.activities || []).join(', ') : '',
+      ud ? ud.location || '' : '',
     ];
   });
   const lines = [header, ...rows].map(row => row.map(toCsvField).join(';'));
-  return '﻿' + lines.join('\r\n');
+  return '\uFEFF' + lines.join('\r\n'); // BOM, damit Excel die Umlaute korrekt liest
 }
 
 document.getElementById('btn-export-csv').addEventListener('click', () => {
@@ -964,9 +1046,9 @@ document.getElementById('import-file').addEventListener('change', (e) => {
   reader.onload = () => {
     try {
       const imported = JSON.parse(reader.result);
-      if (!imported.days) throw new Error('invalid');
+      if (!imported || typeof imported !== 'object' || typeof imported.days !== 'object') throw new Error('invalid');
       if (confirm('Backup importieren? Vorhandene Daten werden überschrieben.')) {
-        state = imported;
+        state = normalizeState(imported);
         saveState();
         renderAll();
         switchTab('verlauf');
@@ -984,8 +1066,8 @@ document.getElementById('btn-wipe').addEventListener('click', () => {
     if (confirm('Bist du sicher? Dies kann nicht rückgängig gemacht werden.')) {
       localStorage.removeItem(STORAGE_KEY);
       state = loadState();
+      setCurrentDate(fmtDate(new Date()));
       renderAll();
-      showDateStep();
     }
   }
 });
@@ -999,6 +1081,11 @@ function renderAll() {
 }
 
 renderAll();
+
+// bittet iOS/Browser, den lokalen Speicher nicht automatisch zu räumen (Schutz vor Datenverlust)
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

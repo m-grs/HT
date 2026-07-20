@@ -44,32 +44,19 @@ h3{font-size:.95rem;margin:0 0 10px;color:var(--text);}
 }
 #current-date-label{margin:6px 0 16px;font-size:1.15rem;}
 
-/* step 1: date choice */
-.date-step{
-  display:none;flex-direction:column;justify-content:center;
-  min-height:65vh;text-align:center;
+/* date switch (Gestern / Heute) */
+.date-switch{display:flex;gap:8px;margin-bottom:10px;}
+.dbtn{
+  flex:1;padding:12px 6px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text-dim);font-size:.9rem;
 }
-.date-step:not([hidden]){display:flex;}
-.date-step-title{font-size:1.15rem;margin:0 0 24px;color:var(--text);}
-.date-switch-big{display:flex;flex-direction:column;gap:12px;}
-.dbtn-big{
-  padding:20px;border-radius:16px;border:1px solid var(--border);
-  background:var(--surface);color:var(--text);font-size:1.05rem;font-weight:600;
-  text-align:center;
-}
-.dbtn-big:active{background:var(--surface2);}
+.dbtn.active{background:var(--accent-dim);color:#fff;border-color:var(--accent);}
 
-.date-picker-label{margin:18px 0 8px;}
+/* sichtbares Datumsfeld (Verlauf: Tag hinzufügen/bearbeiten) */
 .date-input-visible{
   color-scheme:dark;
-  width:100%;padding:18px;border-radius:16px;border:1px solid var(--border);
-  background:var(--surface);color:var(--text);font-size:1rem;font-family:inherit;
-}
-
-/* step 2: back to date choice */
-.change-date-btn{
-  background:none;border:none;color:var(--accent);font-size:.85rem;
-  padding:4px 0 12px;display:block;
+  width:100%;padding:14px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-size:1rem;font-family:inherit;
 }
 
 /* mood */
@@ -93,7 +80,7 @@ h3{font-size:.95rem;margin:0 0 10px;color:var(--text);}
 .habit-emoji{font-size:1.15rem;}
 .switch{
   width:46px;height:28px;border-radius:16px;background:var(--surface2);
-  border:1px solid var(--border);position:relative;flex-shrink:0;
+  border:1px solid var(--border);position:relative;flex-shrink:0;padding:0;
 }
 .switch::after{
   content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;
@@ -214,6 +201,22 @@ select{
   margin:16px 0 4px;
 }
 .habit-category:first-child{margin-top:0;}
+
+/* kollabierbare Habit-Kategorien (Erfassen) */
+.habit-cat{border-bottom:1px solid var(--border);}
+.habit-cat:last-child{border-bottom:none;}
+.cat-header{
+  width:100%;display:flex;align-items:center;gap:10px;
+  background:none;border:none;padding:14px 2px;color:var(--text-dim);
+  font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;
+}
+.cat-name{flex-shrink:0;}
+.cat-summary{flex:1;text-align:left;font-size:1rem;letter-spacing:normal;text-transform:none;}
+.habit-cat:not(.collapsed) .cat-summary{display:none;}
+.cat-chevron{margin-left:auto;font-size:.9rem;transition:transform .15s;color:var(--text-dim);}
+.habit-cat.collapsed .cat-chevron{transform:rotate(-90deg);}
+.habit-cat.collapsed .cat-body{display:none;}
+.cat-body{padding-bottom:6px;}
 
 .star-row{display:flex;gap:8px;margin-bottom:4px;}
 .star-row button{
