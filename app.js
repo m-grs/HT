@@ -55,6 +55,12 @@ function normalizeState(s) {
     day.habits = (day.habits && typeof day.habits === 'object') ? day.habits : {};
     if (typeof day.mood !== 'number' || day.mood < 1 || day.mood > 5) day.mood = null;
     if (typeof day.note !== 'string') day.note = '';
+    // Migration: Date-Aktivität war früher ein einzelner Text -> jetzt Mehrfachauswahl (Array)
+    if (day.dateDetail && !Array.isArray(day.dateDetail.activities)) {
+      const old = day.dateDetail.activity;
+      day.dateDetail.activities = old ? [old] : [];
+      delete day.dateDetail.activity;
+    }
     if (dayIsEmpty(day)) delete s.days[key];
   });
   ['dateActivities', 'people', 'sexPractices', 'meTimeActivities', 'locations'].forEach(k => {
@@ -74,7 +80,7 @@ function pruneLibraries(s) {
   Object.values(s.days).forEach(day => {
     if (day.dateDetail) {
       if (day.dateDetail.name) used.people.add(day.dateDetail.name);
-      if (day.dateDetail.activity) used.dateActivities.add(day.dateDetail.activity);
+      (day.dateDetail.activities || []).forEach(a => used.dateActivities.add(a));
     }
     if (day.sexDetail) {
       if (day.sexDetail.name) used.people.add(day.sexDetail.name);
@@ -173,7 +179,7 @@ const DETAIL_HABITS = {
   urlaub: { detailKey: 'urlaubDetail', open: () => openUrlaubModal() },
 };
 function defaultDetailFor(id) {
-  if (id === 'date') return { activity: '', type: null, name: '' };
+  if (id === 'date') return { activities: [], type: null, name: '' };
   if (id === 'metime') return { activities: [] };
   if (id === 'urlaub') return { location: '' };
   return { name: '', practices: [], rating: null };
@@ -256,7 +262,7 @@ function ensureDetail(id) {
 function describeDateDetail(active, detail) {
   if (!active || !detail) return '';
   const typeLabel = detail.type === 'erstes' ? 'Erstes Date' : detail.type === 'folge' ? 'Folgedate' : '';
-  return [detail.name, detail.activity, typeLabel].filter(Boolean).join(' · ');
+  return [detail.name, (detail.activities || []).join(', ') || null, typeLabel].filter(Boolean).join(' · ');
 }
 function describeSexDetail(active, detail) {
   if (!active || !detail) return '';
@@ -432,7 +438,7 @@ function renderDateModal() {
     b.classList.toggle('active', b.dataset.type === detail.type);
   });
   renderChips(datePersonListEl, state.people, p => p === detail.name);
-  renderChips(activityListEl, state.dateActivities, a => a === detail.activity);
+  renderChips(activityListEl, state.dateActivities, a => detail.activities.includes(a));
 }
 
 document.querySelectorAll('#date-modal .type-btn').forEach(btn => {
@@ -445,7 +451,7 @@ document.querySelectorAll('#date-modal .type-btn').forEach(btn => {
 });
 
 wireChipPicker(datePersonListEl, datePersonNewInput, () => state.people, () => ensureDetail('date'), 'name', false, renderDateModal);
-wireChipPicker(activityListEl, activityNewInput, () => state.dateActivities, () => ensureDetail('date'), 'activity', false, renderDateModal);
+wireChipPicker(activityListEl, activityNewInput, () => state.dateActivities, () => ensureDetail('date'), 'activities', true, renderDateModal);
 
 document.getElementById('date-modal-close').addEventListener('click', closeDateModal);
 document.getElementById('date-modal-done').addEventListener('click', closeDateModal);
@@ -889,7 +895,7 @@ function dateInsights(dates) {
   }
 
   const activityCounts = {};
-  entries.forEach(d => { const a = state.days[d].dateDetail.activity; if (a) activityCounts[a] = (activityCounts[a] || 0) + 1; });
+  entries.forEach(d => (state.days[d].dateDetail.activities || []).forEach(a => { activityCounts[a] = (activityCounts[a] || 0) + 1; }));
   const activityTop = Object.entries(activityCounts).sort((a, b) => b[1] - a[1])[0];
   if (activityTop && activityTop[1] >= 2) {
     out.push({ strength: activityTop[1] / 10, text: `🍷 Beliebteste Date-Aktivität: ${escapeHtml(activityTop[0])} (${activityTop[1]}x).` });
@@ -1016,7 +1022,7 @@ function buildCsv() {
       day.note || '',
       ...HABITS.map(h => day.habits[h.id] ? 1 : 0),
       dd ? dd.name || '' : '',
-      dd ? dd.activity || '' : '',
+      dd ? (dd.activities || []).join(', ') : '',
       typeLabel,
       sd ? sd.name || '' : '',
       sd ? (sd.practices || []).join(', ') : '',
