@@ -303,24 +303,44 @@ document.getElementById('mood-row').addEventListener('click', (e) => {
   if (btn) setMood(Number(btn.dataset.m));
 });
 
-// Notizfeld nur auf Antippen – oder wenn der Tag schon eine Notiz hat
-const noteToggle = document.getElementById('note-toggle');
-const noteCard = document.getElementById('note-card');
-let noteOpen = false;
-noteToggle.addEventListener('click', () => { noteOpen = true; updateNoteVisibility(); noteField.focus(); });
-function updateNoteVisibility() {
-  const show = noteOpen || !!noteField.value.trim();
-  noteCard.classList.toggle('hidden', !show);
-  noteToggle.classList.toggle('hidden', show);
+// „Ein Satz am Tag“ – gespeichert im bisherigen Notizfeld (day.note), alte Notizen bleiben erhalten
+function fitNoteField() {
+  noteField.style.height = 'auto';
+  noteField.style.height = noteField.scrollHeight + 'px';
 }
+// Eingabetaste beendet den Satz statt einer neuen Zeile
+noteField.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); noteField.blur(); }
+});
+noteField.addEventListener('blur', () => flushNote());
 
 let noteTimer = null;
 let notePending = false;
 noteField.addEventListener('input', () => {
+  if (noteField.value.includes('\n')) noteField.value = noteField.value.replace(/\s*\n+\s*/g, ' ');
+  fitNoteField();
   notePending = true;
   clearTimeout(noteTimer);
   noteTimer = setTimeout(flushNote, 500);
 });
+
+// gleicher Kalendertag vor n Monaten; gibt es den Tag nicht (31.), dann der letzte des Monats
+function sameDayMonthsAgo(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const first = new Date(y, m - 1 - n, 1);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return fmtDate(new Date(first.getFullYear(), first.getMonth(), Math.min(d, last)));
+}
+function renderSatzBack() {
+  const el = document.getElementById('satz-back');
+  const items = [['Vor einem Jahr', 12], ['Vor einem Monat', 1]].map(([label, n]) => {
+    const d = sameDayMonthsAgo(currentDate, n);
+    const text = ((state.days[d] || {}).note || '').trim();
+    return text ? `<div class="satz-back-item"><span class="dim small">${label} · ${shortDate(d)}</span><div>${escapeHtml(text)}</div></div>` : '';
+  }).join('');
+  el.innerHTML = items;
+  el.classList.toggle('hidden', !items);
+}
 // speichert eine noch ausstehende Notiz sofort – muss vor jedem Wechsel von currentDate laufen
 function flushNote() {
   if (!notePending) return;
@@ -343,8 +363,9 @@ function renderErfassenValues() {
   document.querySelectorAll('#mood-row button').forEach(b => {
     b.classList.toggle('active', Number(b.dataset.m) === day.mood);
   });
-  noteField.value = day.note || '';
-  updateNoteVisibility();
+  if (document.activeElement !== noteField) noteField.value = day.note || '';
+  fitNoteField();
+  renderSatzBack();
 
   const dateSubEl = document.getElementById('habit-sub-date');
   if (dateSubEl) dateSubEl.textContent = describeDateDetail(day.habits.date, day.dateDetail);
@@ -379,8 +400,8 @@ function renderErfassenValues() {
 // wechselt den erfassten Tag, speichert vorher eine offene Notiz und rendert neu
 function setCurrentDate(dateStr) {
   flushNote();
+  if (document.activeElement === noteField) noteField.blur();
   currentDate = dateStr;
-  noteOpen = false;
   renderErfassenValues();
 }
 
@@ -1083,7 +1104,8 @@ function renderVerlauf() {
     const meTimeText = describeMeTimeDetail(day.habits.metime, day.meTimeDetail);
     const urlaubText = describeUrlaubDetail(day.habits.urlaub, day.urlaubDetail);
     const detailLines = [dateText, sexText, meTimeText, urlaubText && ('🏖️ ' + urlaubText)].filter(Boolean)
-      .map(t => `<div class="habit-sub" style="margin-left:0;">${escapeHtml(t)}</div>`).join('');
+      .map(t => `<div class="habit-sub" style="margin-left:0;">${escapeHtml(t)}</div>`).join('')
+      + ((day.note || '').trim() ? `<div class="verlauf-satz">${escapeHtml(day.note.trim())}</div>` : '');
     return `<div class="verlauf-row" data-date="${d}">
       <div>
         <div class="verlauf-date">${shortDate(d)} · ${new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short' })}</div>

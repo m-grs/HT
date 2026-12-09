@@ -27,6 +27,12 @@
       <h2 id="current-date-label">–</h2>
 
       <div class="card">
+        <h3>Ein Satz</h3>
+        <textarea id="note-field" class="satz-field" rows="1" maxlength="200" enterkeyhint="done" autocapitalize="sentences"></textarea>
+        <div id="satz-back"></div>
+      </div>
+
+      <div class="card">
         <h3>Stimmung</h3>
         <div class="mood-row" id="mood-row">
           <button data-m="1"><span class="mood-emoji">😞</span><span class="mood-word">schlecht</span></button>
@@ -45,12 +51,6 @@
       <div class="card">
         <h3>Habits</h3>
         <div id="habit-list"></div>
-      </div>
-
-      <button type="button" id="note-toggle" class="note-toggle">Notiz</button>
-      <div class="card hidden" id="note-card">
-        <h3>Notiz</h3>
-        <textarea id="note-field" rows="3"></textarea>
       </div>
 
       <div id="save-toast" class="toast">Gespeichert ✓</div>

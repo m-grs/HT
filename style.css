@@ -234,11 +234,11 @@ select{
 .mood-word{font-size:.62rem;color:var(--text-dim);}
 .mood-row button.active .mood-word{color:#fff;}
 
-/* ---------- Notiz auf Antippen ---------- */
-.note-toggle{
-  display:block;width:100%;margin:0 0 14px;padding:12px 16px;text-align:left;
-  border-radius:12px;border:1px dashed var(--border);background:none;color:var(--text-dim);font-size:.88rem;
-}
+/* ---------- Ein Satz am Tag ---------- */
+.satz-field{resize:none;overflow:hidden;font-size:1rem;line-height:1.4;min-height:44px;}
+#satz-back{margin-top:12px;display:flex;flex-direction:column;gap:10px;}
+.satz-back-item{font-size:.88rem;line-height:1.4;border-left:2px solid var(--border);padding-left:10px;}
+.verlauf-satz{font-size:.82rem;line-height:1.4;margin-top:4px;color:var(--text);}
 
 /* ---------- Wochenziele ---------- */
 .goal-row{padding:9px 0;border-bottom:1px solid var(--border);}
