@@ -8,9 +8,10 @@ const HABITS = [
   { id: 'migraene',       label: 'Migräne',              emoji: '🤯', negative: true },
   { id: 'therapie',       label: 'Therapiegespräch gehabt', emoji: '🛋️' },
   { id: 'sport',          label: 'Fitnessstudio',        emoji: '🏋️' },
+  { id: 'sauna',          label: 'Sauna',                emoji: '♨️' },
   { id: 'beachvolleyball',label: 'Beachvolleyball gespielt', emoji: '🏐' },
   { id: 'schritte',       label: '≥ 14.000 Schritte',    emoji: '🚶' },
-  { id: 'schlaf',         label: 'Gut geschlafen',       emoji: '😴' },
+  { id: 'schlaf',         label: 'Letzte Nacht gut geschlafen', emoji: '😴' },
   { id: 'date',           label: 'Date gehabt',          emoji: '🍷' },
   { id: 'onaniert',       label: 'Onaniert',             emoji: '🖐️', negative: true },
   { id: 'porno',          label: 'Porno geschaut',       emoji: '🔞', negative: true },
@@ -26,7 +27,7 @@ const HABITS_BY_ID = Object.fromEntries(HABITS.map(h => [h.id, h]));
 
 const CATEGORIES = [
   { name: 'Arbeit & Gesundheit',     ids: ['arbeit', 'dienstunfaehig', 'erkaeltet', 'migraene', 'therapie'] },
-  { name: 'Fitness & Körper',        ids: ['sport', 'beachvolleyball', 'schritte', 'schlaf'] },
+  { name: 'Fitness & Körper',        ids: ['sport', 'sauna', 'beachvolleyball', 'schritte', 'schlaf'] },
   { name: 'Beziehung & Intimität',   ids: ['date', 'onaniert', 'porno', 'sex'] },
   { name: 'Soziales & Freizeit',     ids: ['freunde', 'feiern', 'metime', 'doener', 'urlaub'] },
   { name: 'Konsum & Wohlbefinden',   ids: ['stress'] },
@@ -67,6 +68,16 @@ function normalizeState(s) {
     if (!Array.isArray(s[k])) s[k] = [];
     s[k] = s[k].filter(v => typeof v === 'string' && v);
   });
+  if (!Array.isArray(s.goals)) s.goals = [];
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  s.goals = s.goals
+    .filter(g => g && HABITS_BY_ID[g.habit] && (g.kind === 'min' || g.kind === 'max')
+      && Number.isInteger(g.count) && g.count >= 0 && g.count <= 7 && isoRe.test(g.from || ''))
+    .map(g => ({
+      id: String(g.id || ('g' + Math.random().toString(36).slice(2, 9))),
+      habit: g.habit, kind: g.kind, count: g.count, from: g.from,
+      until: isoRe.test(g.until || '') ? g.until : '', skipSick: !!g.skipSick,
+    }));
   if (!Array.isArray(s.collapsedCategories)) s.collapsedCategories = [];
   s.collapsedCategories = s.collapsedCategories.filter(v => typeof v === 'string');
   pruneLibraries(s);
@@ -292,6 +303,17 @@ document.getElementById('mood-row').addEventListener('click', (e) => {
   if (btn) setMood(Number(btn.dataset.m));
 });
 
+// Notizfeld nur auf Antippen – oder wenn der Tag schon eine Notiz hat
+const noteToggle = document.getElementById('note-toggle');
+const noteCard = document.getElementById('note-card');
+let noteOpen = false;
+noteToggle.addEventListener('click', () => { noteOpen = true; updateNoteVisibility(); noteField.focus(); });
+function updateNoteVisibility() {
+  const show = noteOpen || !!noteField.value.trim();
+  noteCard.classList.toggle('hidden', !show);
+  noteToggle.classList.toggle('hidden', show);
+}
+
 let noteTimer = null;
 let notePending = false;
 noteField.addEventListener('input', () => {
@@ -322,6 +344,7 @@ function renderErfassenValues() {
     b.classList.toggle('active', Number(b.dataset.m) === day.mood);
   });
   noteField.value = day.note || '';
+  updateNoteVisibility();
 
   const dateSubEl = document.getElementById('habit-sub-date');
   if (dateSubEl) dateSubEl.textContent = describeDateDetail(day.habits.date, day.dateDetail);
@@ -350,12 +373,14 @@ function renderErfassenValues() {
     const d = b.dataset.d;
     b.classList.toggle('active', (d === 'today' && currentDate === today) || (d === 'yesterday' && currentDate === yesterday));
   });
+  renderGoalWeek();
 }
 
 // wechselt den erfassten Tag, speichert vorher eine offene Notiz und rendert neu
 function setCurrentDate(dateStr) {
   flushNote();
   currentDate = dateStr;
+  noteOpen = false;
   renderErfassenValues();
 }
 
@@ -575,6 +600,7 @@ function renderAuswertung() {
     ? `${dates.length} erfasste Tag(e) im gewählten Zeitraum`
     : 'Noch keine Daten in diesem Zeitraum.';
 
+  renderGoalStats();
   renderMoodChart(dates);
   renderHabitStats(dates);
   renderWeekdaySelect();
@@ -699,78 +725,158 @@ function renderWeekdayChart() {
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}">${bars}</svg>`;
 }
 
-function lowDataHint(n) {
-  return n < 5 ? ` (wenig Daten, n=${n})` : '';
+/* ---------- Belastbarkeit ----------
+   Erkenntnisse erscheinen nur, wenn der Unterschied kaum Zufall sein kann:
+   Permutationstest (Stimmung) bzw. exakter Fisher-Test (Häufigkeiten), bei vielen
+   gleichzeitigen Vergleichen mit Benjamini-Hochberg-Korrektur. Grenze: 5 %. */
+const PERM_ITER = 2000;
+let hiddenInsights = 0;
+const meanOf = arr => arr.reduce((s, v) => s + v, 0) / arr.length;
+function de1(n) { return n.toFixed(1).replace('.', ','); }
+function fmtP(p) { return p < 0.001 ? 'p < 0,001' : 'p = ' + p.toFixed(3).replace('.', ','); }
+// fester Startwert -> gleiche Daten ergeben immer dieselben Erkenntnisse
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// zweiseitiger Permutationstest auf den Mittelwertunterschied zweier Gruppen
+function permTestDiff(a, b, seed) {
+  const arr = a.concat(b), na = a.length, n = arr.length;
+  const total = arr.reduce((s, v) => s + v, 0);
+  const obs = Math.abs(meanOf(a) - meanOf(b));
+  const rnd = seededRandom(seed);
+  let hits = 0;
+  for (let it = 0; it < PERM_ITER; it++) {
+    let sa = 0;
+    for (let i = 0; i < na; i++) {
+      const j = i + Math.floor(rnd() * (n - i));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      sa += arr[i];
+    }
+    if (Math.abs(sa / na - (total - sa) / (n - na)) >= obs - 1e-9) hits++;
+  }
+  return (hits + 1) / (PERM_ITER + 1);
+}
+const _logFact = [0];
+function logFact(n) {
+  for (let i = _logFact.length; i <= n; i++) _logFact[i] = _logFact[i - 1] + Math.log(i);
+  return _logFact[n];
+}
+// exakter Fisher-Test (zweiseitig) für die Vierfeldertafel [[a, b], [c, d]]
+function fisherP(a, b, c, d) {
+  const r1 = a + b, r2 = c + d, c1 = a + c, n = r1 + r2;
+  const lp = x => logFact(r1) - logFact(x) - logFact(r1 - x) + logFact(r2) - logFact(c1 - x) - logFact(r2 - c1 + x) - (logFact(n) - logFact(c1) - logFact(n - c1));
+  const pObs = lp(a);
+  let p = 0;
+  for (let x = Math.max(0, c1 - r2); x <= Math.min(r1, c1); x++) {
+    const v = lp(x);
+    if (v <= pObs + 1e-7) p += Math.exp(v);
+  }
+  return Math.min(1, p);
+}
+// Benjamini-Hochberg: korrigierte p-Werte (q) in Eingabereihenfolge
+function bhAdjust(ps) {
+  const m = ps.length, order = ps.map((p, i) => [p, i]).sort((x, y) => x[0] - y[0]);
+  const q = new Array(m);
+  let min = 1;
+  for (let k = m - 1; k >= 0; k--) { min = Math.min(min, order[k][0] * m / (k + 1)); q[order[k][1]] = min; }
+  return q;
 }
 
 function habitMoodInsights(dates) {
+  const withMood = dates.filter(d => state.days[d].mood != null);
+  const tests = [];
+  HABITS.forEach((h, idx) => {
+    const a = withMood.filter(d => state.days[d].habits[h.id]).map(d => state.days[d].mood);
+    const b = withMood.filter(d => !state.days[d].habits[h.id]).map(d => state.days[d].mood);
+    if (Math.min(a.length, b.length) < 5) return;
+    const diff = meanOf(a) - meanOf(b);
+    if (Math.abs(diff) < 0.2) return;
+    tests.push({ h, ma: meanOf(a), mb: meanOf(b), diff, n: a.length, p: permTestDiff(a, b, idx + 1) });
+  });
+  const q = bhAdjust(tests.map(t => t.p));
   const out = [];
-  HABITS.forEach(h => {
-    const withMood = dates.filter(d => state.days[d].mood != null);
-    const trueGroup = withMood.filter(d => state.days[d].habits[h.id]);
-    const falseGroup = withMood.filter(d => !state.days[d].habits[h.id]);
-    const minN = Math.min(trueGroup.length, falseGroup.length);
-    if (minN < 1) return;
-    const avg = arr => arr.reduce((s, d) => s + state.days[d].mood, 0) / arr.length;
-    const a = avg(trueGroup), b = avg(falseGroup);
-    const diff = a - b;
-    if (Math.abs(diff) >= 0.4) {
-      out.push({
-        strength: Math.abs(diff),
-        text: `🙂 An Tagen mit „${h.label}" lag deine Stimmung im Schnitt bei ${a.toFixed(1)}, sonst bei ${b.toFixed(1)} (${diff > 0 ? '+' : ''}${diff.toFixed(1)})${lowDataHint(minN)}.`
-      });
-    }
+  tests.forEach((t, i) => {
+    if (q[i] >= 0.05) { hiddenInsights++; return; }
+    out.push({
+      strength: Math.abs(t.diff),
+      text: `🙂 An Tagen mit „${escapeHtml(t.h.label)}" lag deine Stimmung im Schnitt bei ${de1(t.ma)}, sonst bei ${de1(t.mb)} (${t.diff > 0 ? '+' : '−'}${de1(Math.abs(t.diff))}; ${t.n} Tage, ${fmtP(t.p)}).`
+    });
   });
   return out;
 }
 
 function habitHabitInsights(dates) {
-  const pairInsight = (A, B) => {
-    const withA = dates.filter(d => state.days[d].habits[A.id]);
-    const withoutA = dates.filter(d => !state.days[d].habits[A.id]);
-    const minN = Math.min(withA.length, withoutA.length);
-    if (minN < 1) return null;
-    const pB_A = withA.filter(d => state.days[d].habits[B.id]).length / withA.length;
-    const pB_notA = withoutA.filter(d => state.days[d].habits[B.id]).length / withoutA.length;
-    const diff = (pB_A - pB_notA) * 100;
-    if (diff < 25) return null;
-    return {
-      strength: diff / 100,
-      text: `🔗 An Tagen mit „${A.label}" kam „${B.label}" ${Math.round(pB_A * 100)}% der Zeit vor, sonst nur ${Math.round(pB_notA * 100)}%${lowDataHint(minN)}.`
-    };
-  };
-  // pro Habit-Paar nur die stärkere Richtung behalten, sonst erscheint fast jeder Zusammenhang doppelt
-  const out = [];
+  // pro Habit-Paar nur die stärkere Richtung, sonst erscheint fast jeder Zusammenhang doppelt
+  const tests = [];
   for (let i = 0; i < HABITS.length; i++) {
     for (let j = i + 1; j < HABITS.length; j++) {
-      const candidates = [pairInsight(HABITS[i], HABITS[j]), pairInsight(HABITS[j], HABITS[i])].filter(Boolean);
-      if (candidates.length) out.push(candidates.sort((a, b) => b.strength - a.strength)[0]);
+      const A = HABITS[i], B = HABITS[j];
+      let ab = 0, aNb = 0, nAb = 0, nAnB = 0;
+      dates.forEach(d => {
+        const hs = state.days[d].habits;
+        if (hs[A.id]) { if (hs[B.id]) ab++; else aNb++; }
+        else { if (hs[B.id]) nAb++; else nAnB++; }
+      });
+      const dirs = [
+        { X: A, Y: B, nX: ab + aNb, nNotX: nAb + nAnB, pYX: (ab + aNb) ? ab / (ab + aNb) : 0, pYnX: (nAb + nAnB) ? nAb / (nAb + nAnB) : 0 },
+        { X: B, Y: A, nX: ab + nAb, nNotX: aNb + nAnB, pYX: (ab + nAb) ? ab / (ab + nAb) : 0, pYnX: (aNb + nAnB) ? aNb / (aNb + nAnB) : 0 },
+      ].filter(o => Math.min(o.nX, o.nNotX) >= 5 && (o.pYX - o.pYnX) * 100 >= 25);
+      if (!dirs.length) continue;
+      const best = dirs.sort((x, y) => (y.pYX - y.pYnX) - (x.pYX - x.pYnX))[0];
+      tests.push({ ...best, p: fisherP(ab, aNb, nAb, nAnB) });
     }
   }
+  const q = bhAdjust(tests.map(t => t.p));
+  const out = [];
+  tests.forEach((t, i) => {
+    if (q[i] >= 0.05) { hiddenInsights++; return; }
+    out.push({
+      strength: t.pYX - t.pYnX,
+      text: `🔗 An Tagen mit „${escapeHtml(t.X.label)}" kam „${escapeHtml(t.Y.label)}" ${Math.round(t.pYX * 100)} % der Zeit vor, sonst nur ${Math.round(t.pYnX * 100)} % (${fmtP(t.p)}).`
+    });
+  });
   return out;
 }
 
 function weekdayMoodInsights(dates) {
-  const groups = Array.from({ length: 7 }, () => []);
-  dates.forEach(d => {
-    const mood = state.days[d].mood;
-    if (mood != null) groups[weekdayIndexMon0(d)].push(mood);
-  });
-  const stats = groups.map((g, i) => g.length ? { i, avg: g.reduce((s, v) => s + v, 0) / g.length, n: g.length } : null).filter(Boolean);
-  if (stats.length < 2) return [];
-  stats.sort((a, b) => b.avg - a.avg);
-  const best = stats[0], worst = stats[stats.length - 1];
-  const diff = best.avg - worst.avg;
-  if (diff < 0.5) return [];
+  const items = dates.filter(d => state.days[d].mood != null).map(d => ({ wd: weekdayIndexMon0(d), m: state.days[d].mood }));
+  const spread = (moods) => {
+    const sum = Array(7).fill(0), n = Array(7).fill(0);
+    items.forEach((it, k) => { sum[it.wd] += moods[k]; n[it.wd]++; });
+    const avgs = [];
+    for (let i = 0; i < 7; i++) if (n[i] >= 3) avgs.push({ i, avg: sum[i] / n[i], n: n[i] });
+    if (avgs.length < 2) return null;
+    avgs.sort((a, b) => b.avg - a.avg);
+    return { best: avgs[0], worst: avgs[avgs.length - 1], diff: avgs[0].avg - avgs[avgs.length - 1].avg };
+  };
+  const moods = items.map(it => it.m);
+  const obs = spread(moods);
+  if (!obs || obs.diff < 0.5) return [];
+  // Test: Wie oft ist der Abstand zwischen bestem und schlechtestem Wochentag bei zufälliger Verteilung genauso groß?
+  const rnd = seededRandom(101), perm = moods.slice();
+  let hits = 0;
+  for (let it = 0; it < PERM_ITER; it++) {
+    for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+    const r = spread(perm);
+    if (r && r.diff >= obs.diff - 1e-9) hits++;
+  }
+  const p = (hits + 1) / (PERM_ITER + 1);
+  if (p >= 0.05) { hiddenInsights++; return []; }
   return [{
-    strength: diff,
-    text: `📅 Am ${WEEKDAYS_FULL[best.i]} ist deine Stimmung im Schnitt am besten (${best.avg.toFixed(1)}), am ${WEEKDAYS_FULL[worst.i]} am schlechtesten (${worst.avg.toFixed(1)})${lowDataHint(Math.min(best.n, worst.n))}.`
+    strength: obs.diff,
+    text: `📅 Am ${WEEKDAYS_FULL[obs.best.i]} ist deine Stimmung im Schnitt am besten (${de1(obs.best.avg)}), am ${WEEKDAYS_FULL[obs.worst.i]} am schlechtesten (${de1(obs.worst.avg)}; ${fmtP(p)}).`
   }];
 }
 
 function weekdayHabitInsights(dates) {
-  const out = [];
-  if (!dates.length) return out;
+  const tests = [];
+  if (!dates.length) return [];
   HABITS.forEach(h => {
     const counts = Array(7).fill(0), trues = Array(7).fill(0);
     dates.forEach(d => {
@@ -778,21 +884,27 @@ function weekdayHabitInsights(dates) {
       counts[wd]++;
       if (state.days[d].habits[h.id]) trues[wd]++;
     });
-    const overallRate = dates.filter(d => state.days[d].habits[h.id]).length / dates.length;
+    const totalTrue = trues.reduce((a, b) => a + b, 0);
+    const overallRate = totalTrue / dates.length;
     let best = null;
     for (let i = 0; i < 7; i++) {
-      if (!counts[i]) continue;
+      if (counts[i] < 3) continue;
       const rate = trues[i] / counts[i];
-      if (!best || rate > best.rate) best = { i, rate, n: counts[i] };
+      if (!best || rate > best.rate) best = { i, rate, n: counts[i], t: trues[i] };
     }
-    if (!best || best.rate <= 0) return;
-    const diffPP = (best.rate - overallRate) * 100;
-    if (diffPP >= 30) {
-      out.push({
-        strength: diffPP / 100,
-        text: `📅 „${h.label}" kommt am häufigsten am ${WEEKDAYS_FULL[best.i]} vor (${Math.round(best.rate * 100)}% vs. ${Math.round(overallRate * 100)}% im Schnitt)${lowDataHint(best.n)}.`
-      });
-    }
+    if (!best || best.rate <= 0 || (best.rate - overallRate) * 100 < 30) return;
+    // bester Tag gegen alle übrigen Tage; ×7, weil der beste von sieben Tagen ausgewählt wurde
+    const p = Math.min(1, 7 * fisherP(best.t, best.n - best.t, totalTrue - best.t, (dates.length - best.n) - (totalTrue - best.t)));
+    tests.push({ h, best, overallRate, p });
+  });
+  const q = bhAdjust(tests.map(t => t.p));
+  const out = [];
+  tests.forEach((t, i) => {
+    if (q[i] >= 0.05) { hiddenInsights++; return; }
+    out.push({
+      strength: t.best.rate - t.overallRate,
+      text: `📅 „${escapeHtml(t.h.label)}" kommt am häufigsten am ${WEEKDAYS_FULL[t.best.i]} vor (${Math.round(t.best.rate * 100)} % gegenüber ${Math.round(t.overallRate * 100)} % im Schnitt).`
+    });
   });
   return out;
 }
@@ -821,20 +933,28 @@ function streakInsights() {
 }
 
 function moodTrendInsights(dates) {
-  const withMood = dates.filter(d => state.days[d].mood != null).sort();
-  if (withMood.length < 2) return [];
-  const mid = Math.ceil(withMood.length / 2);
-  const firstHalf = withMood.slice(0, mid);
-  const secondHalf = withMood.slice(mid);
-  if (!firstHalf.length || !secondHalf.length) return [];
-  const avg = arr => arr.reduce((s, d) => s + state.days[d].mood, 0) / arr.length;
-  const a = avg(firstHalf), b = avg(secondHalf);
-  const diff = b - a;
-  if (Math.abs(diff) < 0.5) return [];
-  const dir = diff > 0 ? 'gestiegen' : 'gesunken';
+  const moods = dates.filter(d => state.days[d].mood != null).sort().map(d => state.days[d].mood);
+  if (moods.length < 28) return [];
+  const mid = Math.ceil(moods.length / 2);
+  const halfDiff = arr => meanOf(arr.slice(mid)) - meanOf(arr.slice(0, mid));
+  const diff = halfDiff(moods);
+  if (Math.abs(diff) < 0.3) return [];
+  // Stimmung hängt von Tag zu Tag zusammen -> ganze Wochenblöcke statt einzelner Tage mischen
+  const blocks = [];
+  for (let i = 0; i < moods.length; i += 7) blocks.push(moods.slice(i, i + 7));
+  const rnd = seededRandom(202);
+  let hits = 0;
+  for (let it = 0; it < PERM_ITER; it++) {
+    const b = blocks.slice();
+    for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; }
+    if (Math.abs(halfDiff(b.flat())) >= Math.abs(diff) - 1e-9) hits++;
+  }
+  const p = (hits + 1) / (PERM_ITER + 1);
+  if (p >= 0.05) { hiddenInsights++; return []; }
+  const a = meanOf(moods.slice(0, mid)), b = meanOf(moods.slice(mid));
   return [{
     strength: Math.abs(diff),
-    text: `📈 Deine Stimmung ist im Verlauf des Zeitraums im Schnitt um ${Math.abs(diff).toFixed(1)} Punkte ${dir} (${a.toFixed(1)} → ${b.toFixed(1)})${lowDataHint(Math.min(firstHalf.length, secondHalf.length))}.`
+    text: `📈 Deine Stimmung ist im Verlauf des Zeitraums im Schnitt um ${de1(Math.abs(diff))} Punkte ${diff > 0 ? 'gestiegen' : 'gesunken'} (${de1(a)} → ${de1(b)}; ${fmtP(p)}).`
   }];
 }
 
@@ -847,15 +967,18 @@ function sexInsights(dates) {
   const highGroup = withRatingAndMood.filter(d => state.days[d].sexDetail.rating >= 4);
   const lowGroup = withRatingAndMood.filter(d => state.days[d].sexDetail.rating <= 3);
   const minN = Math.min(highGroup.length, lowGroup.length);
-  if (minN >= 1) {
-    const avg = arr => arr.reduce((s, d) => s + state.days[d].mood, 0) / arr.length;
-    const a = avg(highGroup), b = avg(lowGroup);
+  if (minN >= 3) {
+    const ma = highGroup.map(d => state.days[d].mood), mb = lowGroup.map(d => state.days[d].mood);
+    const a = meanOf(ma), b = meanOf(mb);
     const diff = a - b;
     if (Math.abs(diff) >= 0.4) {
-      out.push({
-        strength: Math.abs(diff),
-        text: `💞 An Tagen mit einer Sex-Bewertung von 4+ Sternen lag deine Stimmung im Schnitt bei ${a.toFixed(1)}, bei niedrigerer Bewertung bei ${b.toFixed(1)}${lowDataHint(minN)}.`
-      });
+      const p = permTestDiff(ma, mb, 303);
+      if (p < 0.05) {
+        out.push({
+          strength: Math.abs(diff),
+          text: `💞 An Tagen mit einer Sex-Bewertung von 4+ Sternen lag deine Stimmung im Schnitt bei ${de1(a)}, bei niedrigerer Bewertung bei ${de1(b)} (${fmtP(p)}).`
+        });
+      } else hiddenInsights++;
     }
   }
 
@@ -906,24 +1029,30 @@ function dateInsights(dates) {
 
 function renderInsights(dates) {
   const el = document.getElementById('insights');
-  const insights = [
+  hiddenInsights = 0;
+  // geprüfte Zusammenhänge zuerst, danach Serien und Zählwerte
+  const byStrength = (a, b) => b.strength - a.strength;
+  const tested = [
     ...habitMoodInsights(dates),
-    ...habitHabitInsights(dates),
-    ...weekdayMoodInsights(dates),
-    ...weekdayHabitInsights(dates),
-    ...streakInsights(),
     ...moodTrendInsights(dates),
+    ...weekdayMoodInsights(dates),
+    ...habitHabitInsights(dates),
+    ...weekdayHabitInsights(dates),
+  ].sort(byStrength);
+  const descriptive = [
+    ...streakInsights(),
     ...sexInsights(dates),
     ...dateInsights(dates),
-  ];
-
-  insights.sort((a, b) => b.strength - a.strength);
-  const top = insights.slice(0, 12);
+  ].sort(byStrength);
+  const top = tested.concat(descriptive).slice(0, 12);
+  const hidden = hiddenInsights
+    ? `<p class="insight-empty">Nicht gezeigt: ${hiddenInsights} ${hiddenInsights === 1 ? 'Unterschied, der' : 'Unterschiede, die'} auch Zufall sein ${hiddenInsights === 1 ? 'kann' : 'können'}.</p>`
+    : '';
   if (!top.length) {
-    el.innerHTML = '<p class="insight-empty">Noch nicht genug Daten für auffällige Zusammenhänge. Trag ein paar Tage mehr ein.</p>';
+    el.innerHTML = '<p class="insight-empty">Noch keine belastbaren Zusammenhänge in diesem Zeitraum.</p>' + hidden;
     return;
   }
-  el.innerHTML = top.map(i => `<div class="insight">${i.text}</div>`).join('');
+  el.innerHTML = top.map(i => `<div class="insight">${i.text}</div>`).join('') + hidden;
 }
 
 /* ================= VERLAUF TAB ================= */
@@ -1078,8 +1207,134 @@ document.getElementById('btn-wipe').addEventListener('click', () => {
   }
 });
 
+
+/* ================= WOCHENZIELE ================= */
+// Ziel = { habit, kind: 'min'|'max', count (Tage pro Woche), from, until?, skipSick }
+// Mehrere Ziele für denselben Habit sind Stufen: in einer Woche gilt das mit dem spätesten Start.
+function weekStart(dateStr) { return addDays(dateStr, -weekdayIndexMon0(dateStr)); }
+function goalActiveForWeek(habit, monday) {
+  const sunday = addDays(monday, 6);
+  const cands = state.goals.filter(g => g.habit === habit && g.from <= sunday && (!g.until || g.until >= monday));
+  if (!cands.length) return null;
+  return cands.sort((a, b) => a.from.localeCompare(b.from))[cands.length - 1];
+}
+function habitOrder(id) { return HABITS.findIndex(h => h.id === id); }
+function goalsForWeek(monday) {
+  const habits = [...new Set(state.goals.map(g => g.habit))].sort((a, b) => habitOrder(a) - habitOrder(b));
+  return habits.map(h => goalActiveForWeek(h, monday)).filter(Boolean);
+}
+function weekCount(habit, monday) {
+  let n = 0, logged = 0, sick = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = state.days[addDays(monday, i)];
+    if (!d) continue;
+    logged++;
+    if (d.habits[habit]) n++;
+    if (d.habits.erkaeltet) sick++;
+  }
+  return { n, logged, sick };
+}
+function goalText(g) { return (g.kind === 'min' ? 'mind. ' : 'max. ') + g.count; }
+function goalMet(g, c) { return g.kind === 'min' ? c.n >= g.count : c.n <= g.count; }
+
+// Erfassen: Stand der Woche des gerade erfassten Tages
+function renderGoalWeek() {
+  const card = document.getElementById('goal-week-card');
+  const el = document.getElementById('goal-week');
+  const monday = weekStart(currentDate);
+  const goals = goalsForWeek(monday);
+  card.classList.toggle('hidden', !goals.length);
+  el.innerHTML = goals.map(g => {
+    const h = HABITS_BY_ID[g.habit];
+    const c = weekCount(g.habit, monday);
+    const over = g.kind === 'max' && c.n > g.count;
+    const cls = g.kind === 'min' ? (c.n >= g.count ? 'ok' : '') : (over ? 'over' : '');
+    const pct = g.count ? Math.min(100, c.n / g.count * 100) : (c.n ? 100 : 0);
+    return `<div class="goal-row ${g.kind} ${cls}"><div class="goal-head"><span>${h.emoji} ${escapeHtml(h.label)}</span>`
+      + `<span class="goal-val">${c.n} von ${goalText(g)}</span></div>`
+      + `<div class="goal-bar"><i style="width:${pct}%"></i></div></div>`;
+  }).join('');
+}
+
+// Auswertung: erreichte Wochen je Ziel (unabhängig vom gewählten Zeitraum)
+function renderGoalStats() {
+  const card = document.getElementById('goal-stats-card');
+  const el = document.getElementById('goal-stats');
+  card.classList.toggle('hidden', !state.goals.length);
+  if (!state.goals.length) { el.innerHTML = ''; return; }
+  const thisMonday = weekStart(fmtDate(new Date()));
+  const goals = [...state.goals].sort((a, b) => habitOrder(a.habit) - habitOrder(b.habit) || a.from.localeCompare(b.from));
+  el.innerHTML = goals.map(g => {
+    const h = HABITS_BY_ID[g.habit];
+    const endMonday = g.until ? weekStart(g.until) : thisMonday;
+    const cells = [];
+    let ok = 0, rated = 0;
+    for (let m = weekStart(g.from); m <= endMonday && m <= thisMonday; m = addDays(m, 7)) {
+      if (goalActiveForWeek(g.habit, m) !== g) continue; // eine spätere Stufe gilt
+      const c = weekCount(g.habit, m);
+      const tip = `Woche ab ${shortDate(m)}: ${c.n} Tage`;
+      if (m === thisMonday) { cells.push(`<span class="run" title="${tip}, läuft"></span>`); continue; }
+      if (!c.logged || (g.skipSick && c.sick >= 4)) { cells.push(`<span class="skip" title="${tip}, nicht gewertet"></span>`); continue; }
+      rated++;
+      const met = goalMet(g, c);
+      if (met) ok++;
+      cells.push(`<span class="${met ? 'ok' : 'miss'}" title="${tip}"></span>`);
+    }
+    const period = `ab ${shortDate(g.from)}` + (g.until ? ` bis ${shortDate(g.until)}` : '');
+    const res = rated ? `${ok} von ${rated} Wochen erreicht` : 'noch keine volle Woche';
+    return `<div class="goal-row"><div class="goal-head"><span>${h.emoji} ${escapeHtml(h.label)} · ${goalText(g)}</span>`
+      + `<span class="goal-val">${res}</span></div><div class="goal-sub">${period}</div>`
+      + `<div class="goal-weeks">${cells.join('')}</div></div>`;
+  }).join('');
+}
+
+// Einstellungen: Ziele anlegen und löschen
+const goalHabitSel = document.getElementById('goal-habit');
+const goalKindSel = document.getElementById('goal-kind');
+goalHabitSel.innerHTML = HABITS.map(h => `<option value="${h.id}">${h.emoji} ${escapeHtml(h.label)}</option>`).join('');
+goalHabitSel.addEventListener('change', () => { goalKindSel.value = HABITS_BY_ID[goalHabitSel.value].negative ? 'max' : 'min'; });
+goalKindSel.value = HABITS_BY_ID[goalHabitSel.value].negative ? 'max' : 'min';
+
+function renderGoalSettings() {
+  const fromEl = document.getElementById('goal-from');
+  if (!fromEl.value) fromEl.value = fmtDate(new Date());
+  const goals = [...state.goals].sort((a, b) => habitOrder(a.habit) - habitOrder(b.habit) || a.from.localeCompare(b.from));
+  document.getElementById('goal-list').innerHTML = goals.map(g => {
+    const h = HABITS_BY_ID[g.habit];
+    const period = `ab ${shortDate(g.from)}` + (g.until ? ` bis ${shortDate(g.until)}` : '');
+    return `<div class="goal-row"><div class="goal-head"><span>${h.emoji} ${escapeHtml(h.label)} · ${goalText(g)}</span>`
+      + `<button type="button" class="goal-del" data-id="${escapeHtml(g.id)}">Löschen</button></div>`
+      + `<div class="goal-sub">${period}${g.skipSick ? ' · ohne Krankheitswochen' : ''}</div></div>`;
+  }).join('');
+}
+document.getElementById('goal-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('.goal-del');
+  if (!btn) return;
+  const g = state.goals.find(x => x.id === btn.dataset.id);
+  if (!g || !confirm(`Ziel „${HABITS_BY_ID[g.habit].label} · ${goalText(g)}" löschen?`)) return;
+  state.goals = state.goals.filter(x => x !== g);
+  saveState();
+  renderGoalSettings(); renderGoalWeek(); renderGoalStats();
+});
+document.getElementById('goal-add').addEventListener('click', () => {
+  const count = Number(document.getElementById('goal-count').value);
+  const from = document.getElementById('goal-from').value;
+  const until = document.getElementById('goal-until').value;
+  if (!Number.isInteger(count) || count < 0 || count > 7) { alert('Bitte 0 bis 7 Tage angeben.'); return; }
+  if (!from) { alert('Bitte ein Startdatum angeben.'); return; }
+  if (until && until < from) { alert('Das Enddatum liegt vor dem Start.'); return; }
+  state.goals.push({
+    id: 'g' + Date.now().toString(36), habit: goalHabitSel.value, kind: goalKindSel.value, count, from, until,
+    skipSick: document.getElementById('goal-skip-sick').checked,
+  });
+  saveState();
+  document.getElementById('goal-until').value = '';
+  renderGoalSettings(); renderGoalWeek(); renderGoalStats();
+});
+
 /* ================= INIT ================= */
 function renderAll() {
+  renderGoalSettings();
   renderHabitList();
   renderErfassenValues();
   renderAuswertung();

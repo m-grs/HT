@@ -1,4 +1,4 @@
-const CACHE_NAME = 'habittracker-v21';
+const CACHE_NAME = 'habittracker-v23';
 const ASSETS = [
   './',
   './index.html',

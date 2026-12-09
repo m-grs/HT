@@ -224,3 +224,49 @@ select{
   background:var(--surface2);color:var(--text-dim);line-height:1;
 }
 .star-row button.active{color:var(--accent2);border-color:var(--accent2);}
+
+/* ---------- ausgeblendet ---------- */
+.hidden{display:none !important;}
+
+/* ---------- Stimmung mit Wort ---------- */
+.mood-row button{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.mood-emoji{font-size:1.6rem;line-height:1.1;}
+.mood-word{font-size:.62rem;color:var(--text-dim);}
+.mood-row button.active .mood-word{color:#fff;}
+
+/* ---------- Notiz auf Antippen ---------- */
+.note-toggle{
+  display:block;width:100%;margin:0 0 14px;padding:12px 16px;text-align:left;
+  border-radius:12px;border:1px dashed var(--border);background:none;color:var(--text-dim);font-size:.88rem;
+}
+
+/* ---------- Wochenziele ---------- */
+.goal-row{padding:9px 0;border-bottom:1px solid var(--border);}
+.goal-row:first-child{padding-top:0;}
+.goal-row:last-child{border-bottom:none;padding-bottom:0;}
+.goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.88rem;}
+.goal-val{color:var(--text-dim);white-space:nowrap;font-size:.82rem;}
+.goal-row.ok .goal-val{color:var(--accent);}
+.goal-row.over .goal-val{color:var(--danger);}
+.goal-bar{height:6px;border-radius:4px;background:var(--surface2);margin-top:7px;position:relative;overflow:hidden;}
+.goal-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:4px;}
+.goal-row.max .goal-bar i{background:var(--text-dim);}
+.goal-row.over .goal-bar i{background:var(--danger);}
+.goal-sub{font-size:.76rem;color:var(--text-dim);margin-top:2px;}
+.goal-weeks{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+.goal-weeks span{width:14px;height:14px;border-radius:4px;background:var(--surface2);}
+.goal-weeks .ok{background:var(--accent);}
+.goal-weeks .miss{background:var(--danger);opacity:.8;}
+.goal-weeks .run{background:none;box-shadow:inset 0 0 0 1.5px var(--text-dim);}
+.goal-form{margin-top:12px;display:flex;flex-direction:column;gap:8px;}
+.goal-form select{margin-bottom:0;}
+.goal-form-row{display:flex;gap:8px;align-items:center;}
+.goal-form-row select{flex:1;}
+#goal-count{
+  width:64px;padding:10px;border-radius:10px;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);font-size:.9rem;font-family:inherit;
+}
+.goal-date{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0;}
+.goal-date .date-input-visible{padding:10px;font-size:.9rem;}
+.goal-check{font-size:.85rem;color:var(--text-dim);display:flex;gap:8px;align-items:center;}
+.goal-del{background:none;border:none;color:var(--text-dim);font-size:.82rem;padding:2px 0;font-family:inherit;}

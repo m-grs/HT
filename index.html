@@ -29,12 +29,17 @@
       <div class="card">
         <h3>Stimmung</h3>
         <div class="mood-row" id="mood-row">
-          <button data-m="1">😞</button>
-          <button data-m="2">😐</button>
-          <button data-m="3">🙂</button>
-          <button data-m="4">😄</button>
-          <button data-m="5">🤩</button>
+          <button data-m="1"><span class="mood-emoji">😞</span><span class="mood-word">schlecht</span></button>
+          <button data-m="2"><span class="mood-emoji">😐</span><span class="mood-word">mäßig</span></button>
+          <button data-m="3"><span class="mood-emoji">🙂</span><span class="mood-word">okay</span></button>
+          <button data-m="4"><span class="mood-emoji">😄</span><span class="mood-word">gut</span></button>
+          <button data-m="5"><span class="mood-emoji">🤩</span><span class="mood-word">sehr gut</span></button>
         </div>
+      </div>
+
+      <div class="card hidden" id="goal-week-card">
+        <h3>Diese Woche</h3>
+        <div id="goal-week"></div>
       </div>
 
       <div class="card">
@@ -42,9 +47,10 @@
         <div id="habit-list"></div>
       </div>
 
-      <div class="card">
-        <h3>Notiz zum Tag <span class="dim">(optional)</span></h3>
-        <textarea id="note-field" rows="3" placeholder="Was war heute los?"></textarea>
+      <button type="button" id="note-toggle" class="note-toggle">Notiz</button>
+      <div class="card hidden" id="note-card">
+        <h3>Notiz</h3>
+        <textarea id="note-field" rows="3"></textarea>
       </div>
 
       <div id="save-toast" class="toast">Gespeichert ✓</div>
@@ -60,6 +66,11 @@
         <button data-p="all">Gesamt</button>
       </div>
       <p class="dim" id="period-info"></p>
+
+      <div class="card hidden" id="goal-stats-card">
+        <h3>Wochenziele</h3>
+        <div id="goal-stats"></div>
+      </div>
 
       <div class="card">
         <h3>Stimmungsverlauf</h3>
@@ -97,6 +108,25 @@
     <!-- TAB: EINSTELLUNGEN -->
     <section id="tab-einstellungen" class="tab">
       <h2>Einstellungen</h2>
+
+      <div class="card">
+        <h3>Wochenziele</h3>
+        <div id="goal-list"></div>
+        <div class="goal-form">
+          <select id="goal-habit"></select>
+          <div class="goal-form-row">
+            <select id="goal-kind"><option value="min">mindestens</option><option value="max">höchstens</option></select>
+            <input type="number" id="goal-count" min="0" max="7" step="1" value="3" inputmode="numeric">
+            <span class="dim">Tage pro Woche</span>
+          </div>
+          <div class="goal-form-row">
+            <label class="goal-date"><span class="dim small">ab</span><input type="date" id="goal-from" class="date-input-visible"></label>
+            <label class="goal-date"><span class="dim small">bis (optional)</span><input type="date" id="goal-until" class="date-input-visible"></label>
+          </div>
+          <label class="goal-check"><input type="checkbox" id="goal-skip-sick"> Wochen mit mind. 4 Tagen erkältet nicht werten</label>
+          <button id="goal-add" class="btn">Ziel hinzufügen</button>
+        </div>
+      </div>
 
       <div class="card">
         <h3>Backup</h3>
