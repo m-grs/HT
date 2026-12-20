@@ -1,14 +1,40 @@
 :root{
-  --bg:#0b0f14;
-  --surface:#141a21;
-  --surface2:#1c242d;
-  --text:#c9ced8;
-  --text-dim:#8a94a3;
-  --accent:#14b8a6;
-  --accent-dim:#0f766e;
-  --accent2:#f59e0b;
-  --danger:#ef4444;
-  --border:#242c36;
+  /* Design E für Bildschirme (20.12.2026): Schwarz, Grau, Linien, Weißraum.
+     Hell wie das Arbeitsblatt, dunkel nach der iPhone-Einstellung. Türkis nur Hauptaktion und aktiver Menüpunkt. */
+  color-scheme:light dark;
+  --bg:#ffffff;
+  --surface:#ffffff;
+  --surface2:#ebebeb;
+  --text:#111111;
+  --text-dim:#6b6b6b;
+  --accent:#0e7f74;
+  --accent-dim:#0b665d;
+  --on-accent:#ffffff;
+  --accent2:#8a5a00;
+  --danger:#b3261e;
+  --pos:#2e7d32;
+  --border:#111111;   /* Kastenrahmen */
+  --hair:#d4d4d4;     /* Trennlinien */
+  --overlay:rgba(255,255,255,.8);
+  --title:Charter,"Bitstream Charter","Iowan Old Style",Georgia,serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#111111;
+    --surface:#151515;
+    --surface2:#232323;
+    --text:#ececec;
+    --text-dim:#8c8c8c;
+    --accent:#14b8a6;
+    --accent-dim:#0f766e;
+    --on-accent:#04241f;
+    --accent2:#e0a640;
+    --danger:#ef7a6e;
+    --pos:#6cc070;
+    --border:#6b6b6b;
+    --hair:#2b2b2b;
+    --overlay:rgba(8,8,8,.8);
+  }
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
@@ -54,7 +80,6 @@ h3{font-size:.95rem;margin:0 0 10px;color:var(--text);}
 
 /* sichtbares Datumsfeld (Verlauf: Tag hinzufügen/bearbeiten) */
 .date-input-visible{
-  color-scheme:dark;
   width:100%;padding:14px;border-radius:12px;border:1px solid var(--border);
   background:var(--surface2);color:var(--text);font-size:1rem;font-family:inherit;
 }
@@ -270,3 +295,104 @@ select{
 .goal-date .date-input-visible{padding:10px;font-size:.9rem;}
 .goal-check{font-size:.85rem;color:var(--text-dim);display:flex;gap:8px;align-items:center;}
 .goal-del{background:none;border:none;color:var(--text-dim);font-size:.82rem;padding:2px 0;font-family:inherit;}
+
+
+/* =========================================================
+   Design E für Bildschirme (20.12.2026)
+   Wie das Arbeitsblatt: Rahmen, Haarlinien, Beschriftung im Rahmen,
+   eckig, keine Farbflächen. Türkis nur Hauptaktion und aktiver Menüpunkt.
+   ========================================================= */
+h2,.modal-header h3{font-family:var(--title);font-weight:700;letter-spacing:0;}
+h2{font-size:1.65rem;line-height:1.15;margin:4px 0 18px;}
+#current-date-label{font-size:1.4rem;margin:12px 0 24px;}
+
+/* Kästen mit Namen im oberen Rahmen */
+.card{position:relative;border-radius:0;border-color:var(--border);margin:0 0 26px;padding:20px 16px 14px;}
+.card > h3:first-child{
+  position:absolute;top:-7px;left:10px;margin:0;padding:0 6px;background:var(--surface);
+  font-size:11px;line-height:1.2;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text);
+}
+#period-info{margin:10px 0 26px;}
+
+/* Trennlinien zwischen Zeilen: Haarlinie */
+.habit-row,.insight,.goal-row,.habit-cat{border-color:var(--hair);}
+.cat-header,.habit-category{font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--text);}
+.cat-summary,.cat-chevron{color:var(--text-dim);}
+
+/* Segmente: Gestern/Heute, Zeitraum, Date-Art */
+.date-switch,.period-switch,.date-type-row{gap:0;border:1px solid var(--border);}
+.dbtn,.period-switch button,.type-btn{border:0;border-radius:0;background:transparent;color:var(--text-dim);}
+.dbtn + .dbtn,.period-switch button + button,.type-btn + .type-btn{border-left:1px solid var(--border);}
+.dbtn.active,.period-switch button.active,.type-btn.active{background:var(--text);color:var(--bg);font-weight:700;border-color:var(--border);}
+.period-switch{margin-bottom:8px;}
+
+/* Stimmung: fünf Felder in einem Rahmen */
+.mood-row{gap:0;border:1px solid var(--border);}
+.mood-row button{border:0;border-radius:0;background:transparent;transform:none;}
+.mood-row button + button{border-left:1px solid var(--border);}
+.mood-row button.active{background:var(--text);transform:none;}
+.mood-row button.active .mood-word{color:var(--bg);font-weight:700;}
+
+/* Habit-Schalter als Kästchen wie auf dem Blatt */
+.switch{width:28px;height:28px;border-radius:0;border:1.5px solid var(--text);background:transparent;}
+.switch::after{display:none;}
+.switch.on{background:var(--text);border-color:var(--text);}
+.switch.on::before{
+  content:"";position:absolute;left:8px;top:6px;width:7px;height:12px;
+  border:solid var(--bg);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);
+}
+
+/* Eingaben wie die Felder im Blattkopf */
+textarea,select,.chip-input,#goal-count,.date-input-visible{
+  border-radius:0;border-color:var(--border);background:var(--surface);color:var(--text);
+}
+textarea:focus,select:focus,.chip-input:focus,#goal-count:focus,.date-input-visible:focus{outline:2px solid var(--accent);outline-offset:1px;}
+
+/* Knöpfe: umrandet, Hauptaktion gefüllt */
+.btn{border-radius:0;border-color:var(--border);background:transparent;font-weight:700;}
+.btn:active{background:var(--surface2);}
+.btn.danger{background:transparent;border-color:var(--danger);color:var(--danger);}
+#date-modal-done,#sex-modal-done,#metime-modal-done,#urlaub-modal-done{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+
+/* Auswahl-Marken */
+.activity-chip{border-radius:0;border-color:var(--border);background:transparent;color:var(--text);}
+.activity-chip.active{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:700;}
+.star-row{gap:0;border:1px solid var(--border);}
+.star-row button{border:0;border-radius:0;background:transparent;color:var(--hair);}
+.star-row button + button{border-left:1px solid var(--border);}
+.star-row button.active{color:var(--text);}
+
+/* Balken: Rahmen + Füllung, einfache Statistik schwarz-grau */
+.stat-bar-bg,.goal-bar{height:8px;border-radius:0;background:transparent;border:1px solid var(--border);}
+.stat-bar-fg,.goal-bar i{border-radius:0;background:var(--text);}
+.stat-bar-fg.negative,.goal-row.over .goal-bar i{background:var(--danger);}
+.goal-row.max .goal-bar i{background:var(--text-dim);}
+.goal-row.ok .goal-val{color:var(--pos);}
+.goal-weeks span{border-radius:0;background:transparent;box-shadow:inset 0 0 0 1px var(--hair);}
+.goal-weeks .ok{background:var(--text);box-shadow:none;}
+.goal-weeks .miss{background:var(--danger);opacity:1;box-shadow:none;}
+.goal-weeks .run{box-shadow:inset 0 0 0 1.5px var(--text);}
+#mood-chart path{stroke:var(--text);}
+#mood-chart circle,#weekday-chart rect{fill:var(--text);}
+#weekday-chart rect{rx:0;}
+
+/* Verlauf: eine Liste mit Haarlinien statt einzelner Kästen */
+#verlauf-list{border-top:1px solid var(--border);}
+.verlauf-row{border:0;border-bottom:1px solid var(--hair);border-radius:0;background:transparent;margin:0;padding:12px 2px;}
+.verlauf-date{font-weight:700;}
+.satz-back-item{border-left:0;padding-left:0;}
+
+/* Meldung */
+.toast{background:var(--text);color:var(--bg);border-radius:0;}
+
+/* Blatt von unten */
+.modal-overlay{background:var(--overlay);}
+.modal-sheet{border-radius:0;border-top:1px solid var(--border);}
+
+/* Untere Navigation: aktiver Punkt mit Kante oben */
+#bottom-nav{background:var(--bg);border-top:1px solid var(--border);}
+.navbtn{border-top:3px solid transparent;margin-top:-1px;padding-top:7px;}
+.navbtn.active{color:var(--text);font-weight:700;border-top-color:var(--accent);}
+.goal-check input{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:20px;height:20px;border:1.5px solid var(--text);background:transparent;display:inline-grid;place-items:center;}
+.goal-check input:checked{background:var(--text);}
+.goal-check input:checked::after{content:"";width:5px;height:10px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg);}
