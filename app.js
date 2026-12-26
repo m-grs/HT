@@ -8,6 +8,7 @@ const HABITS = [
   { id: 'migraene',       label: 'Migräne',              emoji: '🤯', negative: true },
   { id: 'therapie',       label: 'Therapiegespräch gehabt', emoji: '🛋️' },
   { id: 'sport',          label: 'Fitnessstudio',        emoji: '🏋️' },
+  { id: 'fitboxing',      label: 'Fitboxing',            emoji: '🥊' },
   { id: 'sauna',          label: 'Sauna',                emoji: '♨️' },
   { id: 'beachvolleyball',label: 'Beachvolleyball gespielt', emoji: '🏐' },
   { id: 'schritte',       label: '≥ 14.000 Schritte',    emoji: '🚶' },
@@ -27,7 +28,7 @@ const HABITS_BY_ID = Object.fromEntries(HABITS.map(h => [h.id, h]));
 
 const CATEGORIES = [
   { name: 'Arbeit & Gesundheit',     ids: ['arbeit', 'dienstunfaehig', 'erkaeltet', 'migraene', 'therapie'] },
-  { name: 'Fitness & Körper',        ids: ['sport', 'sauna', 'beachvolleyball', 'schritte', 'schlaf'] },
+  { name: 'Fitness & Körper',        ids: ['sport', 'fitboxing', 'sauna', 'beachvolleyball', 'schritte', 'schlaf'] },
   { name: 'Beziehung & Intimität',   ids: ['date', 'onaniert', 'porno', 'sex'] },
   { name: 'Soziales & Freizeit',     ids: ['freunde', 'feiern', 'metime', 'doener', 'urlaub'] },
   { name: 'Konsum & Wohlbefinden',   ids: ['stress'] },
